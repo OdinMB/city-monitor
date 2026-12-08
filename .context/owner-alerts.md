@@ -1,0 +1,64 @@
+# Owner alerts
+
+Problems the owner should hear about (a crash, a data source gone stale, a job that threw, high AI spend) are stored as alerts, shown on the admin page `/admin`, and pushed to the owner's phone and desktop through hosted ntfy.sh. Code: `packages/server/src/lib/alerts/`, `routes/admin.ts`, `packages/web/src/pages/AdminPage.tsx`. Not for visitors: pushes to dashboard users are a separate, unbuilt idea (the PM repo's alerts spec).
+
+## Rules and guarantees
+
+- **One entry point.** Every alert goes through `notifyOwner()` (`lib/alerts/notify.ts`), built by one function per kind in `lib/alerts/alerts.ts`. It stores the alert (or counts a repeat), then pushes it when its kind pushes. It never throws and callers need not await it.
+- **No personal data, no error text.** A push leaves our systems: ntfy.sh keeps it 12 hours, its logs keep topic names and IPs, and the Play Store app delivers through Google's Firebase, with no end-to-end encryption. Alert text names a job, a source, a city and an error's type and code only. Never an error's message: several sources put API keys in their request URLs, and an error can quote its URL. `alerts.test.ts` checks a leaky error.
+- **Secrets.** `NTFY_TOPIC`, `NTFY_TOKEN` and `ADMIN_KEY` live only in the Render dashboard, are read at call time, are never stored in the database, never returned by an API and never logged. The topic goes in the request body, never a URL. A failed publish is logged and stored only as `HTTP <status>`, `timed out` or a network code.
+- **Database down.** Storing and pushing fail independently: an alert raised while Postgres is down still pushes, unclaimed, by the settings this process last read, counted in memory.
+
+## What raises an alert
+
+| Kind | Raised when | Severity | Default push | Repeat key (same problem) |
+|---|---|---|---|---|
+| `server_crash` | `unhandledRejection`, `uncaughtException`, or `createApp()` threw (`lib/alerts/crash.ts`, from `index.ts`) | critical | on, 5 | `server-crash` |
+| `source_stale` | Hourly (`watch-sources`, minute 50): a source's newest stored row is older than 3× its job's `maxAgeSeconds` and at least 2 h, or the city has no row | warning | on, 4 | `stale:<job>:<city>` |
+| `job_failed` | A scheduled, startup or manual run threw (the scheduler's `onFailure`). Rare: most jobs catch their own errors and only log | warning | on, 4 | `job-failed:<job>` |
+| `ai_spend_high` | Today's (UTC) estimated OpenAI spend in this process passes `DAILY_SPEND_ALERT_USD` ($2; normal is under $0.10 a day). Resets on restart | warning | on, 4 | `ai-spend:<day>` |
+| `source_recovered` | A source the watch saw stale is fresh again (in memory: lost on restart) | info | off, 3 | `recovered:<job>:<city>` |
+| `hand_kept_overdue` | A hand-kept list (Bezirksbürgermeister, Oberbürgermeister) of an active city is past its 180-day re-check (checked with the watch) | info | off, 3 | `hand-kept:<city>:<list>` |
+
+The watch reads the same freshness specs as the startup check (`FRESHNESS_SPECS` in `app.ts`), so a new source is watched as soon as it has one. It skips its first half hour after a start, while the startup runs refresh what was stale. Defaults follow severity (critical on at 5, warning on at 4, info off at 3); the owner changes them on `/admin`. A new kind: add it to `ALERT_KINDS` (`kinds.ts`) and a builder in `alerts.ts`, and call the builder; `kinds.test.ts` fails for a kind with no builder or a builder with no caller.
+
+## Push
+
+- **Channel.** `POST` JSON to `NTFY_URL` (default `https://ntfy.sh`) with `topic`, `title` (≤ 1 KB), `message` (≤ 4,096 bytes, cut with "…" without splitting a character), `priority`, a `tags` emoji by severity and `click`, the admin page on the first `ALLOWED_ORIGINS` origin (default `https://citymonitor.app/admin`). `Authorization: Bearer` only when `NTFY_TOKEN` is set. Without `NTFY_TOPIC` nothing is pushed.
+- **Bounded.** 5 s per attempt, one retry on a timeout, dropped connection or 5xx; never on a 429 or other 4xx (ntfy's bucket refills one request every 5 s).
+- **Noise rule.** A marker on the alert row (`pushed_at`), claimed in one conditional UPDATE: a new alert pushes; a repeat pushes only if the alert was marked seen before it came back (the repeat clears the marker) or the last push is at least 24 h old (database clock). An alert recorded once pushes once.
+- **Daily cap.** At most 50 pushes per UTC day (`alert_push_days`, so it survives the restarts a crash loop causes). Critical alerts count but are never turned away. The first other alert past the cap sends one "Push paused until tomorrow (UTC)" instead; later ones are skipped. A claim the cap turned away is given back, so the alert is not held silent for 24 h. A failed publish gives nothing back: the claim and slot stay taken, the failure shows on `/admin`, and the next eligible repeat tries again. There is no public form, so no kind can be raised by visitors and none needs its own smaller cap.
+- **Crash.** Storing and deciding share a 500 ms deadline; only if the database does not answer in time does the crash publish by the settings last read, unclaimed. Then one publish attempt of at most 2 s; the process exits after at most 3 s (`FATAL_WAIT_MS`). So a crash loop with a healthy database pings once a day. If the database is down at every start, each restart pushes: the ceiling is then ntfy's own 250 messages a day.
+- **Settings fallback.** Every settings read replaces this process's whole copy of the overrides, so a kind switched off stays off during an outage.
+- **Burst.** If many sources go stale at once (a broken database write path), each is its own alert: the cap stops them at 50 and the pause message says so.
+
+## Admin page
+
+`/admin` (web `AdminPage.tsx`, not linked, `noindex`) asks once for the admin key and keeps it in localStorage (`cm_admin_key`, listed on the privacy page). It shows the alerts (unseen first, with "Mark seen"), each kind's push switch and loudness, whether ntfy is configured, today's count and the last failure within a week, and a "Send test" button that skips settings, claim and cap.
+
+The API (`routes/admin.ts`, mounted before `validateCity`): `GET /api/admin/alerts`, `POST /api/admin/alerts/:id/seen`, `PUT /api/admin/push-settings/:kind` (`{ enabled, priority }`), `POST /api/admin/push-test`. Every route needs `Authorization: Bearer <ADMIN_KEY>`, compared in constant time; without one it answers 401. With `ADMIN_KEY` unset or shorter than 32 characters every route answers 404. `Cache-Control: no-store`; in production 30 requests a minute per client. A database error answers 503.
+
+## Tables
+
+Migration `0008_owner_alerts`. `owner_alerts` (one row per repeat key: kind, severity, title, message, count, first/last occurrence, `seen_at`, `pushed_at`), `alert_push_settings` (per-kind overrides; no row means the default, so a new kind needs no migration; priority CHECK 1–5), `alert_push_days` (`day` as `YYYY-MM-DD`, `sent`, `pause_sent`, last failure). The nightly `data-retention` job deletes seen alerts last occurring over 30 days ago (unseen ones stay) and push days over 30 days old. The synthetic seed wipes all three.
+
+`lib/alerts/store.db.test.ts` checks the claim, release, reopen and cap SQL against a real Postgres; it is skipped unless `ALERTS_TEST_DATABASE_URL` names a disposable, migrated database (the local `city_monitor_dev` works; it empties the three tables). Run that file on its own: `ALERTS_TEST_DATABASE_URL=… npx vitest run src/lib/alerts/store.db.test.ts` from `packages/server`.
+
+## Setting it up
+
+The owner's steps, after the deploy:
+
+1. Choose ntfy.sh's free account (the default) or Supporter (reserved topics).
+2. Make the topic: `citymonitor-` plus about 20 random letters and digits. On Supporter, reserve it.
+3. In ntfy.sh/app: Account → Access tokens → create a token.
+4. Phone: install the ntfy app; Settings → Manage users → log in to `https://ntfy.sh`; subscribe to the topic; on Android allow unrestricted battery use or turn on instant delivery for it.
+5. Desktop: open ntfy.sh/app in Chrome or Edge, log in, subscribe, allow notifications, install it as an app. It notifies only while the browser runs.
+6. On the Render API service set `NTFY_TOPIC`, `NTFY_TOKEN` and `ADMIN_KEY` (32+ random characters).
+7. Open `citymonitor.app/admin`, enter the key, press "Send test", then choose which kinds ping and how loudly.
+
+## Decision record (2026-12-08)
+
+- **Context.** City Monitor had no owner alerts: failures reached only Render's logs, and the health endpoint's `lastFailure` sees only jobs that throw. The owner asked for pushes to phone and desktop through ntfy, approved the alert list and defaults above, and chose one secret admin key over settings in code, since the site has no login.
+- **Decision.** Hosted ntfy.sh on the free account with an unguessable topic; a code catalog of kinds with per-kind overrides on an admin page behind `ADMIN_KEY`; a per-alert noise rule and a daily cap counted in Postgres; a stale-source watch over the existing freshness specs rather than alerts inside 40 jobs. Modelled on actually-relevant's ADR-0089.
+- **Consequences.** Critical and warning alerts reach the owner within seconds, also while the database is down. Alert text leaves our systems, which is acceptable only while it carries no personal data and no error text. A crash now delays the exit by up to 3 s. The site gains its first authenticated surface, one key with no user accounts. Switching channel later is cheap: only `lib/alerts/ntfy.ts` speaks ntfy.
+- **Alternatives.** Settings in code (every change a deploy, no test push, no mark-seen); the paid plan with reserved topics (the free plan with a random topic protects as well in practice); cap and marker in memory (lost on the restarts a crash loop causes); a `job_failed` alert alone (misses the silent failures, which are most of them); an alert per job's own catch blocks (40 call sites, and the watch sees the outcome either way).

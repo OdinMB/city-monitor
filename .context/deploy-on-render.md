@@ -46,6 +46,8 @@ The repo includes a `render.yaml` blueprint that creates all three services auto
    - `HHT_EVENTS` — optional opt-out: leave blank, or set `false` to hide Hamburg Tourismus' events at once
    - `KLINIK_ATLAS` — optional opt-out: leave blank to show the Bundes-Klinik-Atlas hospitals, or set `false` to hide them (the owner sets it until the G-BA agrees to reuse; [hospitals.md](hospitals.md#the-klinik-atlas-opt-out))
    - `SENTRY_DSN` — leave blank: `render.yaml` declares it, but no code reads it
+   - `NTFY_TOPIC`, `NTFY_TOKEN` — optional: your ntfy.sh topic (long and random) and access token, to get your alerts on your phone and desktop, or leave blank ([owner-alerts.md](owner-alerts.md#setting-it-up))
+   - `ADMIN_KEY` — optional: 32+ random characters to open `/admin`, or leave blank (no admin page)
 6. Click **Apply**
 7. Wait for the database to spin up first (~2 min), then the API and static site will build
 
@@ -111,6 +113,8 @@ After the blueprint deploys, skip to [Post-Deploy Verification](#post-deploy-ver
 | `HHT_EVENTS_PREVIEW_TOKEN` | *(a random string, 16+ characters)* | Optional — the token of a review link (`?preview=<token>`) that shows HHT's events before they are public |
 | `KLINIK_ATLAS` | *(blank)*, or `false` | Optional opt-out — `false` hides the Bundes-Klinik-Atlas hospitals (Hamburg keeps its own WFS); blank shows them |
 | `LOCATIONIQ_TOKEN` | *(your token)* | Optional — geocoding fallback |
+| `NTFY_TOPIC`, `NTFY_TOKEN` | *(your topic and token)* | Optional — your alerts pushed to your phone and desktop ([owner-alerts.md](owner-alerts.md)) |
+| `ADMIN_KEY` | *(32+ random characters)* | Optional — opens `/admin` |
 
 The other optional keys (TomTom traffic, WAQI air quality, Ticketmaster events) and what each one gates are listed in [deployment.md](deployment.md#environment-variables).
 

@@ -85,6 +85,11 @@ const STORED_VALUES = [
     title: 'Preview token',
     description: 'Set only when you open a review link we gave a partner (with "?preview=" in it): the token that shows events not yet public. Kept in sessionStorage, so it is gone when you close the tab.',
   },
+  {
+    key: 'cm_admin_key',
+    title: 'Admin key',
+    description: "Set only on the site operator's own devices, by signing in to the admin page. Visitors never have it.",
+  },
 ];
 
 // The one cookie the app sets (lib/setup-cookie.ts); the same scan finds its name.
@@ -166,7 +171,8 @@ export function PrivacyPage() {
             None of these values identifies you, and none is sent to any third party. Our server sees
             only two: your language, which the dashboard includes when it asks for the daily
             briefing, so the briefing comes back in your language; and a preview token, if you have
-            one, which the dashboard sends with its requests for events. You can clear them at any
+            one, which the dashboard sends with its requests for events. (The admin key goes only to
+            the admin page&apos;s own requests, on the operator&apos;s devices.) You can clear them at any
             time in your browser settings.
           </p>
           <p className="text-sm text-gray-600 dark:text-gray-400">

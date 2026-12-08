@@ -353,6 +353,40 @@ export async function findStaleJobs(db: Db, specs: FreshnessSpec[]): Promise<Set
   return new Set(stale.keys());
 }
 
+export interface NewestRow {
+  jobName: string;
+  /** Null for a table-wide spec. */
+  cityId: string | null;
+  /** Seconds since the newest row; null when the city (or table) has none. */
+  ageSeconds: number | null;
+  maxAgeSeconds: number;
+}
+
+/**
+ * The age of each spec's newest row, per listed city (every listed city
+ * appears, null when it has no row) or table-wide. A spec whose query fails is
+ * left out and logged, so one broken table never hides the others.
+ */
+export async function newestRowAges(db: Db, specs: FreshnessSpec[]): Promise<NewestRow[]> {
+  const nowSeconds = Date.now() / 1000;
+  const age = (row: EpochRow | undefined) => (row?.epoch != null ? Math.max(0, nowSeconds - Number(row.epoch)) : null);
+  const perSpec = await Promise.all(specs.map(async (spec): Promise<NewestRow[]> => {
+    if (spec.cityIds?.length === 0) return [];
+    try {
+      const result = await db.execute(freshnessQuery(spec));
+      const rows = (Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? []) as EpochRow[];
+      const base = { jobName: spec.jobName, maxAgeSeconds: spec.maxAgeSeconds };
+      if (!spec.cityIds) return [{ ...base, cityId: null, ageSeconds: age(rows[0]) }];
+      const byCity = new Map(rows.map((row) => [row.city_id, row]));
+      return spec.cityIds.map((cityId) => ({ ...base, cityId, ageSeconds: age(byCity.get(cityId)) }));
+    } catch (err) {
+      log.error(`${spec.jobName}: newest-row check failed`, err);
+      return [];
+    }
+  }));
+  return perSpec.flat();
+}
+
 /** Newest timestamp per listed city, or the newest of the table when the spec lists none. */
 function freshnessQuery(spec: FreshnessSpec): SQL {
   const ts = sql.identifier(spec.timestampColumn ?? 'fetched_at');

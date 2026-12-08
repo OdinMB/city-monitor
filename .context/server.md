@@ -149,7 +149,8 @@ What keeps it down:
 | `ingest-pollen` | `0 */6 * * *` | DWD pollen forecast |
 | `ingest-noise-sensors` | `*/10 * * * *` | Sensor.Community DNMS noise sensors |
 | `ingest-council-meetings` | `0 */6 * * *` | BVV OParl + Abgeordnetenhaus PARDOK (Berlin), Bürgerschaft website calendar (Hamburg), SessionNet OParl 1.1 (Köln), RIS RSS (München) |
-| `data-retention` | `0 3 * * *` | Prune old data (nightly) |
+| `data-retention` | `0 3 * * *` | Prune old data (nightly), seen owner alerts included |
+| `watch-sources` | `50 * * * *` | Owner alert for each source whose newest row is past 3× its freshness spec's max age (at least 2 h), and for overdue hand-kept lists; never on start ([owner-alerts.md](owner-alerts.md)) |
 
 Ingestion jobs use conditional `runOnStart` based on DB freshness checks — only stale/missing domains trigger startup API calls. `ingest-aq-grid` and `ingest-ev-charging-status` always run on start, and `data-retention` never does. `summarize-news` has `dependsOn: ['ingest-feeds']`, `ingest-population` has `dependsOn: ['ingest-social-atlas']`.
 
@@ -168,6 +169,7 @@ The map's political layer colours Bezirk outlines, so each view needs members th
 - `getJobs(): JobInfo[]` — name, schedule, lastRun, lastFailure, running, nextRun (for health endpoint). A scheduled tick is skipped while the previous run of the same job is still `running`
 - `stop(): void` — stops all cron tasks (for graceful shutdown)
 - `triggerJob(name): Promise<boolean>` — runs one job now; returns `false` for an unknown or already-running job (used by the dev-only trigger endpoint)
+- Option `onFailure(jobName, err)` — called after any run throws; `app.ts` raises the `job_failed` owner alert from it ([owner-alerts.md](owner-alerts.md))
 
 ## Logging (`packages/server/src/lib/logger.ts`)
 

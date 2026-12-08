@@ -6,6 +6,8 @@
  */
 
 import { createLogger } from './logger.js';
+import { aiSpendAlert } from './alerts/alerts.js';
+import { notifyOwner } from './alerts/notify.js';
 import { getCityConfig } from '../config/index.js';
 import { resolveSiteTarget, invokeStructured, describeTarget, estimateCostUsd, type ModelTarget } from './llm-client.js';
 import { buildBriefingRequest, buildFilterRequest, buildGeoRequest, VALID_CATEGORIES, type BriefingMoment, type FilterResult } from './llm-prompts.js';
@@ -25,12 +27,39 @@ interface UsageEntry {
 
 const usage: Record<string, UsageEntry> = {};
 
+/**
+ * Estimated spend per UTC day that raises the AI spend alert. Normal is under
+ * $0.10 a day ($1.95 over 26 days on 2026-12-08), so this is a runaway loop or
+ * a price change, not a busy news day.
+ */
+export const DAILY_SPEND_ALERT_USD = 2;
+
+/** Today's estimated spend in this process; reset each UTC day, and on restart. */
+const spendToday = { day: '', usd: 0, alerted: false };
+
 function trackUsage(key: string, model: string, input: number, output: number): void {
   const compositeKey = `${model}:${key}`;
   if (!usage[compositeKey]) usage[compositeKey] = { model, input: 0, output: 0, calls: 0 };
   usage[compositeKey].input += input;
   usage[compositeKey].output += output;
   usage[compositeKey].calls += 1;
+  trackSpend(estimateCostUsd(model, input, output));
+}
+
+/** Add to today's spend; the first call past the threshold raises the alert. */
+export function trackSpend(usd: number, now = new Date()): void {
+  const day = now.toISOString().slice(0, 10);
+  if (spendToday.day !== day) Object.assign(spendToday, { day, usd: 0, alerted: false });
+  spendToday.usd += usd;
+  if (!spendToday.alerted && spendToday.usd > DAILY_SPEND_ALERT_USD) {
+    spendToday.alerted = true;
+    void notifyOwner(aiSpendAlert(day, spendToday.usd, DAILY_SPEND_ALERT_USD));
+  }
+}
+
+/** Test-only: forget today's spend. */
+export function _resetSpend(): void {
+  Object.assign(spendToday, { day: '', usd: 0, alerted: false });
 }
 
 // ---------------------------------------------------------------------------

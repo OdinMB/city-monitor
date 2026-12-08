@@ -28,6 +28,19 @@ describe('Scheduler', () => {
     expect(scheduler.getJobs()[0]!.name).toBe('test-job');
   });
 
+  it('reports a startup failure and a manual failure to onFailure', async () => {
+    const err = new Error('boom');
+    const onFailure = vi.fn();
+    const scheduler = createScheduler(
+      [{ name: 'flaky', schedule: '*/10 * * * *', handler: vi.fn().mockRejectedValue(err), runOnStart: true }],
+      { onFailure },
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    expect(onFailure).toHaveBeenCalledWith('flaky', err);
+    await scheduler.triggerJob('flaky');
+    expect(onFailure).toHaveBeenCalledTimes(2);
+  });
+
   it('does not call handler on start when runOnStart is false', async () => {
     const handler = vi.fn().mockResolvedValue(undefined);
     const jobs: ScheduledJob[] = [
