@@ -89,6 +89,10 @@ describe('createApp in synthetic mode', () => {
   });
 });
 
+/** Jobs that never run on start: they act on the data, they don't fetch it. */
+const NEVER_ON_START = ['data-retention', 'watch-sources'];
+const JOB_COUNT = 46;
+
 describe('createApp startup runs for Berlin-only jobs', () => {
   // Each of Berlin's own sources (city-features.ts) has its job, `ingest-<feature in kebab case>`.
   const BERLIN_ONLY = BERLIN_OWN_SOURCES.map((f) => `ingest-${f.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`);
@@ -120,10 +124,10 @@ describe('createApp startup runs for Berlin-only jobs', () => {
       vi.stubEnv('ACTIVE_CITIES', activeCities);
       await createApp();
 
-      expect(scheduled.jobs).toHaveLength(45);
+      expect(scheduled.jobs).toHaveLength(JOB_COUNT);
       for (const name of BERLIN_ONLY) expect(names(scheduled.jobs)).toContain(name);
       expect(names(scheduled.jobs.filter((j) => j.runOnStart)))
-        .toEqual(names(scheduled.jobs.filter((j) => j.name !== 'data-retention')));
+        .toEqual(names(scheduled.jobs.filter((j) => !NEVER_ON_START.includes(j.name))));
     },
   );
 
@@ -131,9 +135,9 @@ describe('createApp startup runs for Berlin-only jobs', () => {
     vi.stubEnv('ACTIVE_CITIES', 'hamburg');
     await createApp();
 
-    expect(scheduled.jobs).toHaveLength(45);
+    expect(scheduled.jobs).toHaveLength(JOB_COUNT);
     expect(names(scheduled.jobs.filter((j) => j.runOnStart)))
-      .toEqual(names(scheduled.jobs.filter((j) => j.name !== 'data-retention' && !BERLIN_ONLY.includes(j.name))));
+      .toEqual(names(scheduled.jobs.filter((j) => !NEVER_ON_START.includes(j.name) && !BERLIN_ONLY.includes(j.name))));
   });
 
   it('runs the Berlin-only handlers without any request when only Hamburg is active', async () => {
@@ -168,7 +172,7 @@ describe('createApp startup runs with fresh stored data', () => {
   it('still runs the air-quality grid and live charging-status jobs on start, since neither is stored in full', async () => {
     await createApp();
 
-    expect(scheduled.jobs).toHaveLength(45);
+    expect(scheduled.jobs).toHaveLength(JOB_COUNT);
     const startup = scheduled.jobs.filter((j) => j.runOnStart).map((j) => j.name);
     expect(startup).toEqual(ALWAYS_ON_START);
   });
@@ -176,7 +180,7 @@ describe('createApp startup runs with fresh stored data', () => {
 
 describe('createApp startup runs per active city', () => {
   const startupRuns = () => scheduled.jobs.filter((j) => j.runOnStart).map((j) => j.name);
-  const ingestionJobs = () => scheduled.jobs.filter((j) => j.name !== 'data-retention').map((j) => j.name);
+  const ingestionJobs = () => scheduled.jobs.filter((j) => !NEVER_ON_START.includes(j.name)).map((j) => j.name);
 
   beforeEach(() => {
     scheduled.jobs = [];

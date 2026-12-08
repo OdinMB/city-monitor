@@ -14,6 +14,7 @@ react-router-dom with `BrowserRouter` in `main.tsx`. Routes defined in `App.tsx`
 | `/imprint` | `ImprintPage` | Legal notice / Impressum |
 | `/privacy` | `PrivacyPage` | Privacy policy |
 | `/no-ads-no-tracking` | `NoTrackingPage` | No ads, no tracking pledge |
+| `/admin` | `AdminPage` | Owner-only: alerts and their push settings, behind the admin key; not linked, `noindex`, English only ([owner-alerts.md](owner-alerts.md#admin-page)) |
 | `/:cityId` | `CityRoute` → `Dashboard` | City dashboard with all panels |
 | `/:cityId/sources` | `SourcesPage` | Per-city data sources list |
 | `/:cityId/*` | redirect to `/:cityId` | Unknown sub-paths redirect to dashboard |

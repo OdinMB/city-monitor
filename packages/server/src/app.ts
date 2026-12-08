@@ -8,6 +8,11 @@ import { createScheduler, type JobInfo, type ScheduledJob } from './lib/schedule
 import { createDb, testConnection } from './db/index.js';
 import { warmCache, findStaleJobs, type FreshnessSpec } from './db/warm-cache.js';
 import { createHealthRouter } from './routes/health.js';
+import { createAdminRouter } from './routes/admin.js';
+import { setAlertDb } from './lib/alerts/store.js';
+import { notifyOwner } from './lib/alerts/notify.js';
+import { jobFailedAlert } from './lib/alerts/alerts.js';
+import { createSourceWatch } from './lib/alerts/watch.js';
 import { createNewsRouter } from './routes/news.js';
 import { createWeatherRouter } from './routes/weather.js';
 import { createTransitRouter } from './routes/transit.js';
@@ -62,7 +67,7 @@ import { createNinaIngestion } from './cron/ingest-nina.js';
 import { createDataRetention } from './cron/data-retention.js';
 import { createPharmacyIngestion } from './cron/ingest-pharmacies.js';
 import { createTrafficIngestion } from './cron/ingest-traffic.js';
-import { createPoliticalIngestion, hasParliamentConfig, preCacheBezirke } from './cron/ingest-political.js';
+import { createPoliticalIngestion, hasParliamentConfig, overdueHandKeptLists, preCacheBezirke } from './cron/ingest-political.js';
 import { createAirQualityGridIngestion } from './cron/ingest-air-quality-grid.js';
 import { createConstructionIngestion } from './cron/ingest-construction.js';
 import { createAedIngestion } from './cron/ingest-aeds.js';
@@ -166,13 +171,16 @@ export async function createApp(options?: {
   if (!isDev) {
     app.use(rateLimit({ windowMs: 60_000, max: 100, standardHeaders: true, legacyHeaders: false }));
   }
-  // No route reads a request body. Refuse compressed bodies (415) instead of
-  // decompressing them, and cap the rest at 10kb (413).
+  // Only the admin API reads a request body (a push setting). Refuse
+  // compressed bodies (415) instead of decompressing them, and cap the rest
+  // at 10kb (413).
   app.use(express.json({ inflate: false, limit: '10kb' }));
 
   const cache = createCache();
   const dbResult = createDb();
   const db = dbResult?.db ?? null;
+  // Before the connection test, so a crash during startup can still claim its alert
+  setAlertDb(db);
 
   if (db) {
     await testConnection(db);
@@ -300,6 +308,9 @@ export async function createApp(options?: {
   const ingestCouncilMeetings = createCouncilMeetingIngestion(cache, db);
 
   const retainData = db ? createDataRetention(db) : async () => {};
+  const watchSources = db
+    ? createSourceWatch(db, freshnessSpecs, { handKept: () => synthetic ? [] : overdueHandKeptLists() })
+    : async () => {};
 
   const s = (name: string) => stale.has(name); // shorthand for runOnStart
 
@@ -371,11 +382,13 @@ export async function createApp(options?: {
     { name: 'ingest-noise-sensors', schedule: '*/10 * * * *', handler: ingestNoiseSensors, runOnStart: s('ingest-noise-sensors') },
     { name: 'ingest-council-meetings', schedule: '0 */6 * * *', handler: ingestCouncilMeetings, runOnStart: s('ingest-council-meetings') },
     { name: 'data-retention', schedule: '0 3 * * *', handler: retainData },
+    // Owner alerts for sources gone stale (.context/owner-alerts.md); never on start, it waits out the startup runs
+    { name: 'watch-sources', schedule: '50 * * * *', handler: watchSources },
   ];
 
   const scheduler = options?.skipScheduler || synthetic
     ? { getJobs: () => [] as JobInfo[], stop: () => {}, triggerJob: async () => false as boolean }
-    : createScheduler(jobs);
+    : createScheduler(jobs, { onFailure: (jobName, err) => void notifyOwner(jobFailedAlert(jobName, err)) });
 
   // Cache-Control per route tier (max-age < cron interval)
   const cacheFor = (seconds: number): express.RequestHandler =>
@@ -383,6 +396,11 @@ export async function createApp(options?: {
 
   // Non-city routes (mounted before validateCity so /api/health, /api/weather-tiles aren't rejected)
   app.use('/api', createHealthRouter(cache, scheduler));
+  if (!isDev) {
+    // The admin key is long and random; this only keeps guessing slow
+    app.use('/api/admin', rateLimit({ windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false }));
+  }
+  app.use('/api', createAdminRouter());
   // The tiles router fetches RainViewer as soon as it is created
   if (!synthetic) app.use('/api', cacheFor(300), createWeatherTilesRouter());
 

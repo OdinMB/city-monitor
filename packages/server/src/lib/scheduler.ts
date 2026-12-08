@@ -64,6 +64,8 @@ export interface JobInfo {
 export interface SchedulerOptions {
   /** Startup runs in flight at once (default `STARTUP_CONCURRENCY`). */
   startupConcurrency?: number;
+  /** Called after a run throws (scheduled, startup or manual); must not throw. */
+  onFailure?: (jobName: string, err: unknown) => void;
 }
 
 export function createScheduler(jobs: ScheduledJob[], options: SchedulerOptions = {}) {
@@ -97,6 +99,7 @@ export function createScheduler(jobs: ScheduledJob[], options: SchedulerOptions 
       } catch (err) {
         info.lastFailure = new Date();
         log.error(`${job.name} failed`, err);
+        options.onFailure?.(job.name, err);
       } finally {
         info.running = false;
       }
@@ -110,7 +113,7 @@ export function createScheduler(jobs: ScheduledJob[], options: SchedulerOptions 
   const limit = createLimiter(options.startupConcurrency ?? STARTUP_CONCURRENCY);
   // A heavy job takes the heavy lock before a slot, so heavy jobs waiting
   // for the lock never hold slots the light jobs could use
-  runStartupJobs(jobs, jobInfos, (job) => exec(job, () => limit(job.handler)));
+  runStartupJobs(jobs, jobInfos, (job) => exec(job, () => limit(job.handler)), options.onFailure);
 
   function getJobs(): JobInfo[] {
     return jobInfos;
@@ -135,6 +138,7 @@ export function createScheduler(jobs: ScheduledJob[], options: SchedulerOptions 
     } catch (err) {
       info.lastFailure = new Date();
       log.error(`${job.name} (manual) failed`, err);
+      options.onFailure?.(job.name, err);
     } finally {
       info.running = false;
     }
@@ -144,7 +148,12 @@ export function createScheduler(jobs: ScheduledJob[], options: SchedulerOptions 
   return { getJobs, stop, triggerJob };
 }
 
-function runStartupJobs(jobs: ScheduledJob[], jobInfos: JobInfo[], run: (job: ScheduledJob) => Promise<void>): void {
+function runStartupJobs(
+  jobs: ScheduledJob[],
+  jobInfos: JobInfo[],
+  run: (job: ScheduledJob) => Promise<void>,
+  onFailure?: (jobName: string, err: unknown) => void,
+): void {
   const startupJobs = jobs.filter((j) => j.runOnStart);
   if (startupJobs.length === 0) return;
 
@@ -184,6 +193,7 @@ function runStartupJobs(jobs: ScheduledJob[], jobInfos: JobInfo[], run: (job: Sc
       } catch (err) {
         if (info) info.lastFailure = new Date();
         log.error(`${job.name} (startup) failed`, err);
+        onFailure?.(job.name, err);
       } finally {
         if (info) info.running = false;
         resolvers.get(job.name)?.();

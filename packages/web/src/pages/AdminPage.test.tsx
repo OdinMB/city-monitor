@@ -1,0 +1,73 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { HelmetProvider } from 'react-helmet-async';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AdminPage } from './AdminPage.js';
+import type { AdminOverview } from '../lib/admin-api.js';
+
+const KEY = 'k'.repeat(40);
+
+const overview: AdminOverview = {
+  alerts: [{ id: 3, kind: 'source_stale', severity: 'warning', title: 'Stale: pollen (berlin)', message: 'Newest data is 4 days old', count: 2, firstOccurredAt: '2026-12-06T10:00:00Z', lastOccurredAt: '2026-12-08T10:00:00Z', seenAt: null, pushedAt: '2026-12-07T10:00:00Z' }],
+  kinds: [{ kind: 'source_stale', label: 'Data source gone stale', description: 'd', severity: 'warning', enabled: true, priority: 4, isDefault: true }],
+  push: { configured: true, cap: { sent: 3, limit: 50 }, lastFailure: null },
+};
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <HelmetProvider>
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AdminPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </HelmetProvider>,
+  );
+}
+
+describe('AdminPage', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    localStorage.clear();
+    fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      const auth = (init.headers as Record<string, string>).Authorization;
+      if (auth !== `Bearer ${KEY}`) return new Response('{}', { status: 401 });
+      if (String(url).endsWith('/admin/alerts')) return new Response(JSON.stringify(overview), { status: 200 });
+      return new Response('{"ok":true}', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks for the key, then shows alerts, kinds and push status', async () => {
+    renderPage();
+    fireEvent.change(screen.getByLabelText('Admin key'), { target: { value: KEY } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByText('Stale: pollen (berlin)')).toBeTruthy();
+    expect(screen.getByText('3 of 50 pushes')).toBeTruthy();
+    expect(screen.getByText('Data source gone stale')).toBeTruthy();
+    expect(localStorage.getItem('cm_admin_key')).toBe(KEY);
+  });
+
+  it('shows the form again with an error when the key is refused', async () => {
+    localStorage.setItem('cm_admin_key', 'wrong');
+    renderPage();
+    expect((await screen.findByRole('alert')).textContent).toContain('not accepted');
+    expect(screen.getByLabelText('Admin key')).toBeTruthy();
+  });
+
+  it('saves a switch change and marks an alert seen with the key', async () => {
+    localStorage.setItem('cm_admin_key', KEY);
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark seen' }));
+    await waitFor(() => {
+      const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${String(url).replace(/^.*\/admin/, '')} ${init.body ?? ''}`);
+      expect(calls).toContain('PUT /push-settings/source_stale {"enabled":false,"priority":4}');
+      expect(calls).toContain('POST /alerts/3/seen ');
+    });
+  });
+});

@@ -1,6 +1,7 @@
 import net from 'node:net';
 import { createApp } from './app.js';
 import { createLogger } from './lib/logger.js';
+import { handleFatal, installCrashHandlers } from './lib/alerts/crash.js';
 
 const log = createLogger('server');
 
@@ -13,10 +14,10 @@ const log = createLogger('server');
 // a slow connect finish.
 net.setDefaultAutoSelectFamilyAttemptTimeout(2_500);
 
-process.on('unhandledRejection', (reason) => {
-  log.error('unhandled rejection — exiting', reason);
-  process.exit(1);
-});
+// An unhandled rejection or exception logs, raises the owner's crash alert
+// (waiting at most a few seconds for it) and exits 1, so Render restarts the
+// instance (.context/owner-alerts.md).
+installCrashHandlers();
 
 try {
   const { app, scheduler } = await createApp();
@@ -43,6 +44,5 @@ try {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 } catch (err) {
-  log.error('startup failed', err);
-  process.exit(1);
+  await handleFatal('startup', err);
 }

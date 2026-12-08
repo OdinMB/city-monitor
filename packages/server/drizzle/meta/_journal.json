@@ -57,6 +57,13 @@
       "when": 1793826993128,
       "tag": "0007_events_booking_url",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796691058221,
+      "tag": "0008_owner_alerts",
+      "breakpoints": true
     }
   ]
 }

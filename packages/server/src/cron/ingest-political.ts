@@ -259,21 +259,43 @@ interface AW_Response {
  */
 export function preCacheBezirke(cache: Cache): void {
   for (const city of getActiveCities()) {
-    for (const [level, tables, what] of HAND_KEPT_LEVELS) {
+    for (const [level, tables] of HAND_KEPT_LEVELS) {
       if (!Object.hasOwn(tables, city.id)) continue;
-      const table = tables[city.id]!;
-      cache.set(CK.political(city.id, level), table.districts, TTL_SECONDS);
-
-      // The re-verify reminder is only relevant for a list that is served
-      const ageDays = Math.round((Date.now() - new Date(table.lastVerified).getTime()) / 86_400_000);
-      if (ageDays > STALENESS_THRESHOLD_DAYS) {
-        log.warn(
-          `${city.id}: ${what} data was last verified ${ageDays} days ago (${table.lastVerified}). ` +
-          `Please re-verify at ${table.source}`
-        );
-      }
+      cache.set(CK.political(city.id, level), tables[city.id]!.districts, TTL_SECONDS);
     }
   }
+  for (const list of overdueHandKeptLists()) {
+    log.warn(
+      `${list.cityId}: ${list.what} data was last verified ${list.ageDays} days ago (${list.lastVerified}). ` +
+      `Please re-verify at ${list.source}`
+    );
+  }
+}
+
+export interface OverdueHandKeptList {
+  cityId: string;
+  what: string;
+  lastVerified: string;
+  source: string;
+  ageDays: number;
+}
+
+/**
+ * The hand-kept lists of active cities last verified more than
+ * STALENESS_THRESHOLD_DAYS ago. Only served lists count: an inactive city's
+ * reminder is irrelevant.
+ */
+export function overdueHandKeptLists(now = Date.now()): OverdueHandKeptList[] {
+  const overdue: OverdueHandKeptList[] = [];
+  for (const city of getActiveCities()) {
+    for (const [, tables, what] of HAND_KEPT_LEVELS) {
+      if (!Object.hasOwn(tables, city.id)) continue;
+      const { lastVerified, source } = tables[city.id]!;
+      const ageDays = Math.round((now - new Date(lastVerified).getTime()) / 86_400_000);
+      if (ageDays > STALENESS_THRESHOLD_DAYS) overdue.push({ cityId: city.id, what, lastVerified, source, ageDays });
+    }
+  }
+  return overdue;
 }
 
 /** The cities ingestPolitical fetches: German ones with a parliament config. */

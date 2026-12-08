@@ -65,6 +65,16 @@ services:
         sync: false
       - key: SENTRY_DSN
         sync: false
+      # Owner alerts pushed to phone and desktop through ntfy.sh (.context/owner-alerts.md):
+      # an unguessable topic (prefix + ~20 random letters and digits) and the account's
+      # access token; without the topic nothing is pushed
+      - key: NTFY_TOPIC
+        sync: false
+      - key: NTFY_TOKEN
+        sync: false
+      # The admin page's key (32+ random characters); unset or shorter, the admin API is off
+      - key: ADMIN_KEY
+        sync: false
 
   # --- Static Frontend ---
   - type: web

@@ -21,6 +21,7 @@ import {
 import type { SnapshotType } from '../db/schema.js';
 import { AQ_GRID_MAX_AGE_MS } from '../db/reads.js';
 import { createLogger } from '../lib/logger.js';
+import { pruneAlerts } from '../lib/alerts/store.js';
 
 const log = createLogger('data-retention');
 
@@ -205,5 +206,12 @@ export function createDataRetention(db: Db) {
   return async () => {
     log.info('data retention starting');
     await runDataRetention(db);
+    // Owner alerts: seen ones after ALERT_RETENTION_DAYS, and old push-count days
+    try {
+      const pruned = await pruneAlerts(new Date().toISOString().slice(0, 10));
+      if (pruned.alerts + pruned.days > 0) log.info(`  owner alerts: ${pruned.alerts} alerts, ${pruned.days} push days deleted`);
+    } catch (err) {
+      log.error('cleanup owner_alerts failed', err);
+    }
   };
 }

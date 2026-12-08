@@ -3,7 +3,8 @@
  * Tables are added incrementally by each milestone.
  */
 
-import { pgTable, serial, text, timestamp, jsonb, integer, boolean, real, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { pgTable, serial, text, timestamp, jsonb, integer, boolean, real, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 
 // ---------------------------------------------------------------------------
 // Unified snapshots table — replaces 21 individual snapshot/batch tables
@@ -134,3 +135,47 @@ export const aiSummaries = pgTable('ai_summaries', {
 }, (table) => [
   index('summaries_city_generated_idx').on(table.cityId, table.generatedAt),
 ]);
+
+// ---------------------------------------------------------------------------
+// Owner alerts (.context/owner-alerts.md): one row per problem, its repeats
+// counted on it, pushed to the owner through ntfy by kind.
+// ---------------------------------------------------------------------------
+
+export const ownerAlerts = pgTable('owner_alerts', {
+  id: serial('id').primaryKey(),
+  kind: text('kind').notNull(),
+  /** Two alerts with the same key are the same problem: a repeat updates the row. */
+  repeatKey: text('repeat_key').notNull(),
+  severity: text('severity').notNull(),
+  title: text('title').notNull(),
+  message: text('message').notNull(),
+  count: integer('count').notNull().default(1),
+  firstOccurredAt: timestamp('first_occurred_at', { withTimezone: true }).defaultNow().notNull(),
+  lastOccurredAt: timestamp('last_occurred_at', { withTimezone: true }).defaultNow().notNull(),
+  seenAt: timestamp('seen_at', { withTimezone: true }),
+  /** When the alert last went out as a push: the noise rule's marker. */
+  pushedAt: timestamp('pushed_at', { withTimezone: true }),
+}, (table) => [
+  uniqueIndex('owner_alerts_repeat_key_idx').on(table.repeatKey),
+  index('owner_alerts_last_occurred_idx').on(table.lastOccurredAt),
+]);
+
+/** The owner's per-kind overrides of the catalog's push defaults; no row means the default. */
+export const alertPushSettings = pgTable('alert_push_settings', {
+  kind: text('kind').primaryKey(),
+  enabled: boolean('enabled').notNull(),
+  /** ntfy's priority, 1 (min) to 5 (urgent). */
+  priority: integer('priority').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check('alert_push_settings_priority_check', sql`${table.priority} BETWEEN 1 AND 5`),
+]);
+
+/** One row per UTC day: pushes sent against the daily cap, the pause message, the day's last failure. */
+export const alertPushDays = pgTable('alert_push_days', {
+  day: text('day').primaryKey(),
+  sent: integer('sent').notNull().default(0),
+  pauseSent: boolean('pause_sent').notNull().default(false),
+  lastFailureAt: timestamp('last_failure_at', { withTimezone: true }),
+  lastFailure: text('last_failure'),
+});

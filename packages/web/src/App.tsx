@@ -16,6 +16,7 @@ import { ImprintPage } from './pages/ImprintPage.js';
 import { PrivacyPage } from './pages/PrivacyPage.js';
 import { NoTrackingPage } from './pages/NoTrackingPage.js';
 import { SourcesPage } from './pages/SourcesPage.js';
+import { AdminPage } from './pages/AdminPage.js';
 import { ErrorBoundary } from 'react-error-boundary';
 import { AppErrorFallback } from './components/ErrorFallback.js';
 
@@ -111,6 +112,7 @@ export function App() {
             <Route path="/imprint" element={<ImprintPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/no-ads-no-tracking" element={<NoTrackingPage />} />
+            <Route path="/admin" element={<AdminPage />} />
             <Route path="/:cityId/*" element={<CityRoute />} />
           </Routes>
         </ErrorBoundary>
