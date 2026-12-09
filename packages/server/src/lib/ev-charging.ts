@@ -54,6 +54,47 @@ export function findRegisterCsv(html: string, pageUrl: string = BNETZA_REGISTER_
 // ---------------------------------------------------------------------------
 
 /**
+ * Text from the register's bytes in whichever encoding it comes in: UTF-8
+ * with BOM up to the 2026-11-12 edition, Latin-1 (Windows-1252) from it. The
+ * encoding is settled by the first chunk with a non-ASCII byte: UTF-8 when it
+ * decodes as such, Windows-1252 otherwise. ASCII reads the same in both, so
+ * chunks before it pass through. `encoding()` is null while still unsettled.
+ */
+export function createRegisterDecoder() {
+  let decoder: TextDecoder | null = null;
+  const isAscii = (bytes: Uint8Array) => bytes.every((b) => b < 0x80);
+
+  function decode(bytes: Uint8Array): string {
+    if (decoder) return decoder.decode(bytes, { stream: true });
+    if (isAscii(bytes)) return new TextDecoder('utf-8').decode(bytes);
+    const utf8 = new TextDecoder('utf-8', { fatal: true });
+    try {
+      // A multi-byte character cut at the chunk's end is held back, not an error
+      const text = utf8.decode(bytes, { stream: true });
+      decoder = utf8;
+      return text;
+    } catch {
+      decoder = new TextDecoder('windows-1252');
+      return decoder.decode(bytes, { stream: true });
+    }
+  }
+
+  return {
+    decode,
+    /** Whatever a multi-byte character cut off at the end left. */
+    end: (): string => {
+      if (!decoder) return '';
+      try {
+        return decoder.decode();
+      } catch {
+        return '';
+      }
+    },
+    encoding: (): string | null => decoder?.encoding ?? null,
+  };
+}
+
+/**
  * A ";"-separated CSV split into records as text arrives in chunks. Quoted
  * fields may hold the separator, doubled quotes and line breaks (the register's
  * EVSE ids and public keys often end in one). A trailing CR is dropped.

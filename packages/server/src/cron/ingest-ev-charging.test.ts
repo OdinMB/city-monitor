@@ -41,6 +41,18 @@ function chunked(text: string, size = 50): Response {
   return new Response(stream);
 }
 
+/** The text as Latin-1 bytes, as the register has come since its 2026-11-12 edition. */
+function latin1(text: string, size = 50): Response {
+  const bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let i = 0; i < bytes.length; i += size) controller.enqueue(bytes.slice(i, i + size));
+      controller.close();
+    },
+  });
+  return new Response(stream);
+}
+
 function respond(overrides: Record<string, () => Response> = {}) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
@@ -76,6 +88,27 @@ describe('createEvChargingIngestion', () => {
     expect(muenchen.stations[0]).not.toHaveProperty('evse');
     expect(mockSave).toHaveBeenCalledWith(db, 'hamburg', hamburg);
     expect(mockSave).toHaveBeenCalledWith(db, 'muenchen', muenchen);
+  });
+
+  it('reads a register that comes as Latin-1 instead of UTF-8', async () => {
+    vi.stubEnv('ACTIVE_CITIES', 'hamburg,muenchen');
+    respond({ [CSV_URL]: () => latin1(CSV) });
+    const cache = createCache();
+    await createEvChargingIngestion(cache)();
+
+    const muenchen = cache.get<EvChargingRegister>('muenchen:ev-charging:register')!;
+    expect(muenchen.stations).toEqual([expect.objectContaining({ id: '1147931', maxKw: 120 })]);
+    const hamburg = cache.get<EvChargingRegister>('hamburg:ev-charging:register')!;
+    expect(hamburg.stations).toEqual([expect.objectContaining({ id: '1009424', address: 'Altstädter Str. 2' })]);
+  });
+
+  it('reads a UTF-8 register that starts with a byte order mark', async () => {
+    vi.stubEnv('ACTIVE_CITIES', 'muenchen');
+    respond({ [CSV_URL]: () => chunked(String.fromCharCode(0xfeff) + CSV) });
+    const cache = createCache();
+    await createEvChargingIngestion(cache)();
+    const muenchen = cache.get<EvChargingRegister>('muenchen:ev-charging:register')!;
+    expect(muenchen.stations).toEqual([expect.objectContaining({ id: '1147931' })]);
   });
 
   it('keeps the stored edition when the page links no CSV, the download fails or a city has no rows', async () => {
