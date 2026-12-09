@@ -79,6 +79,7 @@ describe('ingest-aeds', () => {
       expect(hosts).toEqual([
         'overpass-api.de', 'overpass-api.de', 'overpass-api.de',
         'overpass.private.coffee', 'overpass.private.coffee', 'overpass.private.coffee',
+        'maps.mail.ru', 'maps.mail.ru', 'maps.mail.ru',
       ]);
       expect(cache.get<AedLocation[]>('berlin:aed:locations')).toBeNull();
     });
@@ -104,6 +105,22 @@ describe('ingest-aeds', () => {
       await createAedIngestion(cache, null, noWait)();
 
       expect(cache.get<AedLocation[]>('berlin:aed:locations')).toBeNull();
+    });
+  });
+
+  describe('when an instance answers 200 with something that is not a result', () => {
+    it('asks the next instance after an HTML error page or a remark, and keeps the first complete answer', async () => {
+      const htmlError = '<html><body><p><strong>Error</strong>: runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket::7 </p></body></html>';
+      const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(new Response(JSON.stringify({ elements: [], remark: 'runtime error: timeout' }), { status: 200 }))
+        .mockResolvedValueOnce(new Response(htmlError, { status: 200, headers: { 'Content-Type': 'text/html' } }))
+        .mockResolvedValueOnce(new Response(JSON.stringify(mockOverpassResponse), { status: 200 }));
+
+      const cache = createCache();
+      await createAedIngestion(cache, null, noWait)();
+
+      expect(fetchSpy.mock.calls.map(([url]) => new URL(String(url)).hostname)).toEqual(['overpass-api.de', 'overpass.private.coffee', 'maps.mail.ru']);
+      expect(cache.get<AedLocation[]>('berlin:aed:locations')).toHaveLength(3);
     });
   });
 
