@@ -16,8 +16,13 @@ import type { AlertInput } from './store.js';
 
 /** A source is stale once its newest row is this many times its expected age… */
 export const STALE_FACTOR = 3;
-/** …and at least this old, so a five-minute source is not flagged after fifteen. */
-export const STALE_MIN_SECONDS = 2 * 3600;
+/**
+ * …and at least a day old. The owner wants to hear about a source that is
+ * really broken, not one that missed a few runs (2 h pinged far too often), and
+ * is fine hearing late. It also covers sources that pause overnight (traffic:
+ * hourly 05–21 UTC and once at 01).
+ */
+export const STALE_MIN_SECONDS = 24 * 3600;
 /** No check this soon after a start: the startup runs are still refreshing what was stale. */
 export const WATCH_GRACE_SECONDS = 30 * 60;
 
