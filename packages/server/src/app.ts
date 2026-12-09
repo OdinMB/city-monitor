@@ -66,7 +66,7 @@ import { createSafetyIngestion } from './cron/ingest-safety.js';
 import { createNinaIngestion } from './cron/ingest-nina.js';
 import { createDataRetention } from './cron/data-retention.js';
 import { createPharmacyIngestion } from './cron/ingest-pharmacies.js';
-import { createTrafficIngestion } from './cron/ingest-traffic.js';
+import { createTrafficIngestion, TRAFFIC_MAX_AGE_SECONDS, TRAFFIC_SCHEDULE } from './cron/ingest-traffic.js';
 import { createPoliticalIngestion, hasParliamentConfig, overdueHandKeptLists, preCacheBezirke } from './cron/ingest-political.js';
 import { createAirQualityGridIngestion } from './cron/ingest-air-quality-grid.js';
 import { createConstructionIngestion } from './cron/ingest-construction.js';
@@ -221,7 +221,7 @@ export async function createApp(options?: {
     { jobName: 'ingest-transit',      tableName: 'snapshots', maxAgeSeconds: 900,     filter: { column: 'type', value: 'vbb-disruptions' }, serves: (c) => ingestsTransit(c) },
     { jobName: 'ingest-nina',         tableName: 'snapshots', maxAgeSeconds: 300,     filter: { column: 'type', value: 'bbk-nina' }, serves: (c) => inGermany(c) && !!c.dataSources.nina },
     { jobName: 'ingest-pharmacies',   tableName: 'snapshots', maxAgeSeconds: 21600,   filter: { column: 'type', value: 'aponet' }, serves: inGermany },
-    { jobName: 'ingest-traffic',      tableName: 'snapshots', maxAgeSeconds: 300,     filter: { column: 'type', value: 'tomtom-traffic' }, serves: () => true },
+    { jobName: 'ingest-traffic',      tableName: 'snapshots', maxAgeSeconds: TRAFFIC_MAX_AGE_SECONDS, filter: { column: 'type', value: 'tomtom-traffic' }, serves: () => true },
     { jobName: 'ingest-political',    tableName: 'snapshots', maxAgeSeconds: 604800,  filter: { column: 'type', value: 'abgwatch-bundestag' }, serves: hasParliamentConfig },
     // No spec for ingest-aq-grid: it runs on every start (see the job list)
     { jobName: 'ingest-uba-air-quality', tableName: 'snapshots', maxAgeSeconds: 3600, filter: { column: 'type', value: 'uba-airquality' }, serves: (c) => !!c.dataSources.airQuality?.ubaStations?.length },
@@ -340,7 +340,7 @@ export async function createApp(options?: {
     { name: 'ingest-safety', schedule: '*/10 * * * *', handler: ingestSafety, runOnStart: s('ingest-safety') },
     { name: 'ingest-nina', schedule: '*/5 * * * *', handler: ingestNina, runOnStart: s('ingest-nina') },
     { name: 'ingest-pharmacies', schedule: '0 */6 * * *', handler: ingestPharmacies, runOnStart: s('ingest-pharmacies') },
-    { name: 'ingest-traffic', schedule: '*/5 * * * *', handler: ingestTraffic, runOnStart: s('ingest-traffic') },
+    { name: 'ingest-traffic', schedule: TRAFFIC_SCHEDULE, handler: ingestTraffic, runOnStart: s('ingest-traffic') },
     { name: 'ingest-political', schedule: '0 4 * * 1', handler: ingestPolitical, runOnStart: s('ingest-political') },
     // Always on start: the stored grid holds no WAQI stations (WAQI's terms
     // forbid archiving them), so a fresh row cannot stand in for a run.

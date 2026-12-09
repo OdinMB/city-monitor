@@ -11,6 +11,18 @@ const log = createLogger('ingest-traffic');
 export type { TrafficIncident };
 
 const TRAFFIC_TIMEOUT_MS = 15_000;
+
+/**
+ * TomTom's free tier allows 2,500 Traffic Incidents requests a month (docs.tomtom.com/pricing,
+ * checked 2026-12-09); every 5 minutes for four cities is about 35,000, so the allowance ran out
+ * within days and nothing was stored. Hourly 06:00–22:00 German winter time (05–21 UTC) plus one
+ * night run at 01 UTC: 18 runs × 4 cities × 31 days = 2,232 requests, with room for startup runs.
+ */
+export const TRAFFIC_SCHEDULE = '0 1,5-21 * * *';
+/** Covers the longest gap between runs (01 → 05 UTC) and one missed daytime run. */
+export const TRAFFIC_TTL_SECONDS = 5 * 3600;
+/** The startup check and the source watch: older than the longest gap means a run was lost. */
+export const TRAFFIC_MAX_AGE_SECONDS = 5 * 3600;
 const TOMTOM_API_KEY = process.env.TOMTOM_API_KEY ?? '';
 
 /**
@@ -130,7 +142,7 @@ async function ingestCityTraffic(city: CityConfig, cache: Cache, db: Db | null):
     };
   });
 
-  cache.set(CK.trafficIncidents(city.id), incidents, 300);
+  cache.set(CK.trafficIncidents(city.id), incidents, TRAFFIC_TTL_SECONDS);
 
   if (db) {
     try {
