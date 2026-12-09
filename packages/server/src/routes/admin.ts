@@ -12,7 +12,7 @@ import { Router, type RequestHandler } from 'express';
 import { createLogger } from '../lib/logger.js';
 import { isAlertKind, isPushPriority } from '../lib/alerts/kinds.js';
 import { listKindSettings, pushStatus, sendTestPush, updateKindSetting } from '../lib/alerts/push.js';
-import { listAlerts, markAlertSeen } from '../lib/alerts/store.js';
+import { listAlerts, markAlertSeen, markAllAlertsSeen } from '../lib/alerts/store.js';
 
 const log = createLogger('admin');
 
@@ -67,6 +67,14 @@ export function createAdminRouter(): Router {
     try {
       const [alerts, kinds, push] = await Promise.all([listAlerts(), listKindSettings(), pushStatus()]);
       res.json({ alerts, kinds, push });
+    } catch (err) {
+      unavailable(res, err);
+    }
+  });
+
+  router.post('/admin/alerts/seen', async (_req, res) => {
+    try {
+      res.json({ ok: true, marked: await markAllAlertsSeen() });
     } catch (err) {
       unavailable(res, err);
     }

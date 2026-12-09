@@ -152,6 +152,13 @@ export async function markAlertSeen(id: number): Promise<boolean> {
   return rows.length > 0;
 }
 
+/** Mark every unseen alert seen; returns how many it marked. */
+export async function markAllAlertsSeen(): Promise<number> {
+  const rows = await query<{ id: number }>(sql`
+    UPDATE "owner_alerts" SET "seen_at" = now() WHERE "seen_at" IS NULL RETURNING "id"`);
+  return rows.length;
+}
+
 /** Prune seen alerts past the retention, and old day rows of the push count. */
 export async function pruneAlerts(today: string): Promise<{ alerts: number; days: number }> {
   const alerts = await query(sql`

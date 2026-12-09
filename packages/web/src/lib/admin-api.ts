@@ -89,6 +89,7 @@ async function adminFetch<T>(key: string, path: string, init: { method?: string;
 export const adminApi = {
   overview: (key: string) => adminFetch<AdminOverview>(key, '/alerts'),
   markSeen: (key: string, id: number) => adminFetch<{ ok: boolean }>(key, `/alerts/${id}/seen`, { method: 'POST' }),
+  markAllSeen: (key: string) => adminFetch<{ ok: boolean; marked: number }>(key, '/alerts/seen', { method: 'POST' }),
   updateKind: (key: string, kind: string, enabled: boolean, priority: PushPriority) =>
     adminFetch<{ ok: boolean }>(key, `/push-settings/${encodeURIComponent(kind)}`, { method: 'PUT', body: { enabled, priority } }),
   sendTest: (key: string) => adminFetch<{ ok: true } | { ok: false; reason: string }>(key, '/push-test', { method: 'POST' }),

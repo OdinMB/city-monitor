@@ -75,4 +75,14 @@ describe('AdminPage', () => {
       expect(calls).toContain('POST /alerts/3/seen ');
     });
   });
+
+  it('marks all alerts seen with one call', async () => {
+    localStorage.setItem('cm_admin_key', KEY);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark all as seen' }));
+    await waitFor(() => {
+      const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${String(url).replace(/^.*\/admin/, '')}`);
+      expect(calls).toContain('POST /alerts/seen');
+    });
+  });
 });
