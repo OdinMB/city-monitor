@@ -7,8 +7,8 @@ const EMAIL_USER = 'tcatnoc';
 const EMAIL_DOMAIN = 'ppa.rotinomytic';
 
 const ADDRESS_LINES = [
-  'niebnehlh\u00FCM nidO',
-  '05 eellannnoS',
+  'niebnelh\u00FCM nidO',
+  '05 eellanennoS',
   'nilreB 54021',
 ];
 
