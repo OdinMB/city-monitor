@@ -8,6 +8,7 @@
  */
 import { useState, type FormEvent } from 'react';
 import { Helmet } from 'react-helmet-async';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageShell } from '../components/layout/PageShell.js';
 import {
@@ -28,6 +29,12 @@ const SEVERITY_CLASS: Record<AlertSeverity, string> = {
   warning: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
   info: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
 };
+
+type Tab = 'alerts' | 'settings';
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'alerts', label: 'Alerts' },
+  { id: 'settings', label: 'Settings' },
+];
 
 const CARD = 'rounded-xl border border-gray-200 dark:border-gray-800';
 const BUTTON = 'rounded-md border border-gray-300 dark:border-gray-700 px-3 py-1.5 text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50';
@@ -186,6 +193,11 @@ export function AdminPage() {
 
   const unseen = overview.data?.alerts.filter((a) => !a.seenAt).length ?? 0;
 
+  // The tab lives in the URL (?tab=settings), so a reload or a bookmark keeps it
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get('tab') === 'settings' ? 'settings' : 'alerts';
+  const chooseTab = (next: Tab) => setParams(next === 'alerts' ? {} : { tab: next }, { replace: true });
+
   return (
     <PageShell>
       <Helmet>
@@ -211,10 +223,38 @@ export function AdminPage() {
 
         {adminKey && overview.data && (
           <>
-            <PushStatusCard push={overview.data.push} adminKey={adminKey} />
+            <div role="tablist" aria-label="Admin views" className="flex gap-1 border-b border-gray-200 dark:border-gray-800">
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  id={`tab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls={`panel-${t.id}`}
+                  onClick={() => chooseTab(t.id)}
+                  className={`-mb-px inline-flex gap-1 border-b-2 px-3 py-2 text-sm font-medium ${tab === t.id ? 'border-current' : 'border-transparent text-muted hover:text-current'}`}
+                >
+                  <span>{t.label}</span>{t.id === 'alerts' && unseen > 0 && <span className="text-muted font-normal">({unseen})</span>}
+                </button>
+              ))}
+            </div>
 
-            <section aria-labelledby="alerts-heading">
-              <h2 id="alerts-heading" className="font-semibold mb-2">Alerts {unseen > 0 && <span className="text-muted font-normal">({unseen} unseen)</span>}</h2>
+            {tab === 'settings' && (
+              <div role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" className="space-y-6">
+                <PushStatusCard push={overview.data.push} adminKey={adminKey} />
+                <section aria-labelledby="kinds-heading">
+                  <h2 id="kinds-heading" className="font-semibold mb-2">Which alerts push, and how loud</h2>
+                  <ul className={`${CARD} divide-y divide-gray-100 dark:divide-gray-800`}>
+                    {overview.data.kinds.map((k) => <KindRow key={k.kind} item={k} adminKey={adminKey} />)}
+                  </ul>
+                </section>
+              </div>
+            )}
+
+            {tab === 'alerts' && (
+            <section role="tabpanel" id="panel-alerts" aria-labelledby="tab-alerts">
+              <h2 className="sr-only">Alerts</h2>
               <p className="text-xs text-muted mb-2">
                 A problem that keeps happening pushes again once a day while it is unseen; after you mark it seen, the next occurrence pushes at once.
               </p>
@@ -226,13 +266,7 @@ export function AdminPage() {
                 </ul>
               )}
             </section>
-
-            <section aria-labelledby="kinds-heading">
-              <h2 id="kinds-heading" className="font-semibold mb-2">Which alerts push, and how loud</h2>
-              <ul className={`${CARD} divide-y divide-gray-100 dark:divide-gray-800`}>
-                {overview.data.kinds.map((k) => <KindRow key={k.kind} item={k} adminKey={adminKey} />)}
-              </ul>
-            </section>
+            )}
           </>
         )}
       </div>

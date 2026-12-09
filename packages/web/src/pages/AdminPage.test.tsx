@@ -42,14 +42,18 @@ describe('AdminPage', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('asks for the key, then shows alerts, kinds and push status', async () => {
+  it('asks for the key, then shows the alerts, and the push status and kinds on the Settings tab', async () => {
     renderPage();
     fireEvent.change(screen.getByLabelText('Admin key'), { target: { value: KEY } });
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect(await screen.findByText('Stale: pollen (berlin)')).toBeTruthy();
+    expect(screen.queryByText('3 of 50 pushes')).toBeNull();
+    expect(localStorage.getItem('cm_admin_key')).toBe(KEY);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
     expect(screen.getByText('3 of 50 pushes')).toBeTruthy();
     expect(screen.getByText('Data source gone stale')).toBeTruthy();
-    expect(localStorage.getItem('cm_admin_key')).toBe(KEY);
+    expect(screen.queryByText('Stale: pollen (berlin)')).toBeNull();
   });
 
   it('shows the form again with an error when the key is refused', async () => {
@@ -62,8 +66,9 @@ describe('AdminPage', () => {
   it('saves a switch change and marks an alert seen with the key', async () => {
     localStorage.setItem('cm_admin_key', KEY);
     renderPage();
-    fireEvent.click(await screen.findByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Mark seen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark seen' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('checkbox'));
     await waitFor(() => {
       const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${String(url).replace(/^.*\/admin/, '')} ${init.body ?? ''}`);
       expect(calls).toContain('PUT /push-settings/source_stale {"enabled":false,"priority":4}');

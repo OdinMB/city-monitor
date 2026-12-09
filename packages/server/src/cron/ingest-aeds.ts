@@ -14,14 +14,17 @@ const FETCH_TIMEOUT_MS = 30_000;
 const AED_TTL_SECONDS = 86400; // 24 hours
 
 /**
- * The main Overpass instance first, then a public one run by another operator
- * on the same OSM data. On 2026-11-04 overpass-api.de refused every
- * connection from the server within 40 ms, all day; the second instance keeps
- * the AEDs current when the first turns the server away.
+ * The main Overpass instance first, then public ones run by other operators
+ * on the same worldwide OSM data (the OSM wiki's list of public instances).
+ * On 2026-11-04 overpass-api.de refused every connection from the server
+ * within 40 ms, all day; the others keep the AEDs current when it turns the
+ * server away. Checked 2026-12-09: private.coffee answered every query with
+ * an HTML error page, the one at VK (maps.mail.ru) answered its status page.
  */
 const OVERPASS_URLS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
 interface OverpassNode {
@@ -72,24 +75,46 @@ export function createAedIngestion(cache: Cache, db: Db | null = null, wait: (ms
 }
 
 /**
- * Each instance in turn: the next one is asked when an instance cannot be
- * reached or still answers an error after its retries. The last instance's
- * answer or error is the result.
+ * An instance's answer as AEDs, or why it is unusable. A broken instance can
+ * answer 200 with an HTML error page (overpass.private.coffee did so from
+ * December 2026: "runtime error: open64 … osm3s_osm_base"), and a query that
+ * failed part-way carries a remark beside incomplete elements.
  */
-async function askOverpass(cityId: string, query: string, wait: (ms: number) => Promise<void>): Promise<Response> {
-  let lastError: unknown;
+async function readAnswer(response: Response): Promise<OverpassNode[] | string> {
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    return `answered ${response.status}`;
+  }
+  let data: OverpassResponse;
+  try {
+    data = JSON.parse(await response.text()) as OverpassResponse;
+  } catch {
+    return 'answered no JSON';
+  }
+  if (data?.remark) return `query error: ${data.remark}`;
+  if (!Array.isArray(data?.elements)) return 'answered no elements';
+  return data.elements;
+}
+
+/**
+ * Each instance in turn until one gives a usable answer: the next one is
+ * asked when an instance cannot be reached, still answers an error after its
+ * retries, or answers something that is not a complete result. Null when none did.
+ */
+async function askOverpass(cityId: string, query: string, wait: (ms: number) => Promise<void>): Promise<OverpassNode[] | null> {
   for (const [i, url] of OVERPASS_URLS.entries()) {
+    const host = new URL(url).hostname;
     const next = OVERPASS_URLS[i + 1];
+    const then = next ? `, asking ${new URL(next).hostname}` : '';
     try {
-      const response = await askInstance(cityId, url, query, wait);
-      if (response.ok || !next) return response;
-      log.warn(`${cityId}: ${new URL(url).hostname} answered ${response.status}, asking ${new URL(next).hostname}`);
+      const answer = await readAnswer(await askInstance(cityId, url, query, wait));
+      if (typeof answer !== 'string') return answer;
+      log.warn(`${cityId}: ${host} ${answer}${then}`);
     } catch (err) {
-      lastError = err;
-      if (next) log.warn(`${cityId}: ${new URL(url).hostname} failed (${describeError(err)}), asking ${new URL(next).hostname}`);
+      log.warn(`${cityId}: ${host} failed (${describeError(err)})${then}`);
     }
   }
-  throw lastError;
+  return null;
 }
 
 async function askInstance(cityId: string, url: string, query: string, wait: (ms: number) => Promise<void>): Promise<Response> {
@@ -119,23 +144,12 @@ async function ingestCityAeds(
   const cityId = city.id;
   const query = buildOverpassQuery(city.name, city.dataSources.aeds?.adminLevel ?? DEFAULT_ADMIN_LEVEL);
 
-  const response = await askOverpass(cityId, query, wait);
-
-  if (!response.ok) {
-    log.warn(`${cityId}: Overpass API returned ${response.status}`);
+  const elements = await askOverpass(cityId, query, wait);
+  if (!elements) {
+    // Keep the stored list: the source watch flags it once it is days old
+    log.warn(`${cityId}: no Overpass instance gave a usable answer, keeping the stored AEDs`);
     return;
   }
-
-  const data = await response.json() as OverpassResponse;
-
-  // Overpass adds a remark only when the query failed part-way (timeout, out
-  // of memory, rate limit), so whatever elements came back are incomplete.
-  if (data.remark) {
-    log.warn(`${cityId}: Overpass query error — ${data.remark}`);
-    return;
-  }
-
-  const elements = data?.elements ?? [];
 
   const aeds: AedLocation[] = [];
   for (const el of elements) {
