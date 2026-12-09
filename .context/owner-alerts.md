@@ -36,7 +36,7 @@ The watch reads the same freshness specs as the startup check (`FRESHNESS_SPECS`
 
 ## Admin page
 
-`/admin` (web `AdminPage.tsx`, not linked, `noindex`) asks once for the admin key and keeps it in localStorage (`cm_admin_key`, listed on the privacy page). It shows the alerts (unseen first, with "Mark seen"), each kind's push switch and loudness, whether ntfy is configured, today's count and the last failure within a week, and a "Send test" button that skips settings, claim and cap.
+`/admin` (web `AdminPage.tsx`, not linked, `noindex`) asks once for the admin key and keeps it in localStorage (`cm_admin_key`, listed on the privacy page). It has two tabs, kept in the URL (`?tab=settings`): **Alerts** (the default; unseen first, with "Mark seen", the unseen count on the tab) and **Settings** (whether ntfy is configured, today's count, the last failure within a week, a "Send test" button that skips settings, claim and cap, and each kind's push switch and loudness).
 
 The API (`routes/admin.ts`, mounted before `validateCity`): `GET /api/admin/alerts`, `POST /api/admin/alerts/:id/seen`, `PUT /api/admin/push-settings/:kind` (`{ enabled, priority }`), `POST /api/admin/push-test`. Every route needs `Authorization: Bearer <ADMIN_KEY>`, compared in constant time; without one it answers 401. With `ADMIN_KEY` unset or shorter than 32 characters every route answers 404. `Cache-Control: no-store`; in production 30 requests a minute per client. A database error answers 503.
 
