@@ -15,7 +15,7 @@ Problems the owner should hear about (a crash, a data source gone stale, a job t
 | Kind | Raised when | Severity | Default push | Repeat key (same problem) |
 |---|---|---|---|---|
 | `server_crash` | `unhandledRejection`, `uncaughtException`, or `createApp()` threw (`lib/alerts/crash.ts`, from `index.ts`) | critical | on, 5 | `server-crash` |
-| `source_stale` | Hourly (`watch-sources`, minute 50): a source's newest stored row is older than 3× its job's `maxAgeSeconds` and at least 2 h, or the city has no row. One alert per job, listing its stale cities | warning | on, 3 | `stale:<job>` |
+| `source_stale` | Hourly (`watch-sources`, minute 50): a source's newest stored row is older than 3× its job's `maxAgeSeconds` and at least 24 h (2 h pinged the owner far too often; he is fine hearing late), or the city has no row. One alert per job, listing its stale cities | warning | on, 3 | `stale:<job>` |
 | `job_failed` | A scheduled, startup or manual run threw (the scheduler's `onFailure`). Rare: most jobs catch their own errors and only log | warning | on, 3 | `job-failed:<job>` |
 | `ai_spend_high` | Today's (UTC) estimated OpenAI spend in this process passes `DAILY_SPEND_ALERT_USD` ($2; normal is under $0.10 a day). Resets on restart | warning | on, 3 | `ai-spend:<day>` |
 | `source_recovered` | A job the watch saw stale is fresh again in every city (in memory: lost on restart) | info | off, 2 | `recovered:<job>` |
