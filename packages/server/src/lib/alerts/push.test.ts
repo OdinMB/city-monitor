@@ -15,7 +15,7 @@ vi.mock('./store.js', () => store);
 const ntfy = vi.hoisted(() => ({ publishNtfy: vi.fn() }));
 vi.mock('./ntfy.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./ntfy.js')>()), publishNtfy: ntfy.publishNtfy }));
 
-import { _resetPushState, DAILY_PUSH_CAP, decidePush, listKindSettings, pushWithoutDatabase, updateKindSetting } from './push.js';
+import { _resetPushState, DAILY_PUSH_CAP, decideBundlePush, decidePush, listKindSettings, pushWithoutDatabase, updateKindSetting } from './push.js';
 import type { AlertInput } from './store.js';
 
 const stale: AlertInput = { kind: 'source_stale', severity: 'warning', title: 'Stale: pollen (berlin)', message: 'old', repeatKey: 'stale:x' };
@@ -40,8 +40,32 @@ describe('the push decision', () => {
 
   it('pushes a new warning at its default priority', async () => {
     const push = await decidePush(stale, 1);
-    expect(push).toMatchObject({ title: stale.title, priority: 4, severity: 'warning' });
+    expect(push).toMatchObject({ title: stale.title, priority: 3, severity: 'warning' });
     expect(store.claimPush).toHaveBeenCalledWith(1, 24);
+  });
+
+  it('bundles alerts raised together into one push and one slot, leaving out those the noise rule refuses', async () => {
+    const aeds: AlertInput = { ...stale, title: 'Stale: aeds (koeln)', repeatKey: 'stale:aeds' };
+    const events: AlertInput = { ...stale, title: 'Stale: events (hamburg)', repeatKey: 'stale:events' };
+    store.claimPush.mockResolvedValueOnce(claim).mockResolvedValueOnce(null).mockResolvedValueOnce({ ...claim, id: 3 });
+    const push = await decideBundlePush([{ input: stale, alertId: 1 }, { input: aeds, alertId: 2 }, { input: events, alertId: 3 }]);
+    expect(store.takePushSlot).toHaveBeenCalledTimes(1);
+    expect(push).toMatchObject({ title: 'City Monitor: 2 alerts', priority: 3, severity: 'warning' });
+    expect(push!.message).toContain(stale.title);
+    expect(push!.message).toContain(events.title);
+    expect(push!.message).not.toContain(aeds.title);
+  });
+
+  it('pushes nothing for a bundle the noise rule refuses entirely', async () => {
+    store.claimPush.mockResolvedValue(null);
+    expect(await decideBundlePush([{ input: stale, alertId: 1 }, { input: stale, alertId: 2 }])).toBeNull();
+    expect(store.takePushSlot).not.toHaveBeenCalled();
+  });
+
+  it('past the cap: gives back every claim of a bundle', async () => {
+    store.takePushSlot.mockResolvedValue(false);
+    await decideBundlePush([{ input: stale, alertId: 1 }, { input: stale, alertId: 2 }]);
+    expect(store.releasePush).toHaveBeenCalledTimes(2);
   });
 
   it('pushes nothing without a topic', async () => {

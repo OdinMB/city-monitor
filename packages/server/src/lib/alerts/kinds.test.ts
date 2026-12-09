@@ -32,9 +32,9 @@ describe('the alert kind catalog', () => {
     }
   });
 
-  it('defaults critical on at 5, warning on at 4, info off at 3', () => {
+  it('defaults critical on at 5, warning on at 3, info off at 2', () => {
     for (const kind of ALERT_KIND_IDS) {
-      const expected = { critical: { enabled: true, priority: 5 }, warning: { enabled: true, priority: 4 }, info: { enabled: false, priority: 3 } }[ALERT_KINDS[kind].severity];
+      const expected = { critical: { enabled: true, priority: 5 }, warning: { enabled: true, priority: 3 }, info: { enabled: false, priority: 2 } }[ALERT_KINDS[kind].severity];
       expect(kindDefault(kind)).toEqual(expected);
     }
   });

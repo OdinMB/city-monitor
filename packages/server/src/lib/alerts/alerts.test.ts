@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorKind, jobFailedAlert, serverCrashAlert, sourceStaleAlert } from './alerts.js';
+import { duration, errorKind, jobFailedAlert, serverCrashAlert, sourceStaleAlert } from './alerts.js';
 
 const LEAKY = new Error('GET https://api.tomtom.com/traffic?key=SECRET123 failed for anna@example.org');
 
@@ -19,12 +19,23 @@ describe('alert texts', () => {
     expect(errorKind(Object.assign(new TypeError('x'), { code: 'key=abc def' }))).toBe('TypeError');
   });
 
-  it('give a stale source a repeat key per job and city', () => {
-    const a = sourceStaleAlert({ jobName: 'ingest-pollen', cityId: 'berlin', ageSeconds: null, expectedSeconds: 86_400 });
-    expect(a.repeatKey).toBe('stale:ingest-pollen:berlin');
-    expect(a.title).toBe('Stale: pollen (berlin)');
-    expect(a.message).toContain('No data stored yet');
-    expect(sourceStaleAlert({ jobName: 'ingest-appointments', cityId: null, ageSeconds: 200_000, expectedSeconds: 43_200 }).repeatKey)
-      .toBe('stale:ingest-appointments:*');
+  it('give a stale source one alert per job, listing its cities grouped by age', () => {
+    const a = sourceStaleAlert({
+      jobName: 'ingest-aeds',
+      expectedSeconds: 86_400,
+      cities: [{ cityId: 'koeln', ageSeconds: null }, { cityId: 'berlin', ageSeconds: 28 * 86_400 }, { cityId: 'muenchen', ageSeconds: null }],
+    });
+    expect(a.repeatKey).toBe('stale:ingest-aeds');
+    expect(a.title).toBe('Stale: aeds (koeln, berlin, muenchen)');
+    expect(a.message).toMatch(/^No data stored yet in koeln, muenchen; newest data 28 days old in berlin\. It normally updates within 24 h\./);
+    const tableWide = sourceStaleAlert({ jobName: 'ingest-appointments', expectedSeconds: 43_200, cities: [{ cityId: null, ageSeconds: 200_000 }] });
+    expect(tableWide.repeatKey).toBe('stale:ingest-appointments');
+    expect(tableWide.title).toBe('Stale: appointments');
+  });
+
+  it('say minutes for a source expected within the hour, never "0 h"', () => {
+    expect(duration(300)).toBe('5 min');
+    expect(duration(7200)).toBe('2 h');
+    expect(duration(604_800)).toBe('7 days');
   });
 });

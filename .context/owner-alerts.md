@@ -15,13 +15,13 @@ Problems the owner should hear about (a crash, a data source gone stale, a job t
 | Kind | Raised when | Severity | Default push | Repeat key (same problem) |
 |---|---|---|---|---|
 | `server_crash` | `unhandledRejection`, `uncaughtException`, or `createApp()` threw (`lib/alerts/crash.ts`, from `index.ts`) | critical | on, 5 | `server-crash` |
-| `source_stale` | Hourly (`watch-sources`, minute 50): a source's newest stored row is older than 3× its job's `maxAgeSeconds` and at least 2 h, or the city has no row | warning | on, 4 | `stale:<job>:<city>` |
-| `job_failed` | A scheduled, startup or manual run threw (the scheduler's `onFailure`). Rare: most jobs catch their own errors and only log | warning | on, 4 | `job-failed:<job>` |
-| `ai_spend_high` | Today's (UTC) estimated OpenAI spend in this process passes `DAILY_SPEND_ALERT_USD` ($2; normal is under $0.10 a day). Resets on restart | warning | on, 4 | `ai-spend:<day>` |
-| `source_recovered` | A source the watch saw stale is fresh again (in memory: lost on restart) | info | off, 3 | `recovered:<job>:<city>` |
-| `hand_kept_overdue` | A hand-kept list (Bezirksbürgermeister, Oberbürgermeister) of an active city is past its 180-day re-check (checked with the watch) | info | off, 3 | `hand-kept:<city>:<list>` |
+| `source_stale` | Hourly (`watch-sources`, minute 50): a source's newest stored row is older than 3× its job's `maxAgeSeconds` and at least 2 h, or the city has no row. One alert per job, listing its stale cities | warning | on, 3 | `stale:<job>` |
+| `job_failed` | A scheduled, startup or manual run threw (the scheduler's `onFailure`). Rare: most jobs catch their own errors and only log | warning | on, 3 | `job-failed:<job>` |
+| `ai_spend_high` | Today's (UTC) estimated OpenAI spend in this process passes `DAILY_SPEND_ALERT_USD` ($2; normal is under $0.10 a day). Resets on restart | warning | on, 3 | `ai-spend:<day>` |
+| `source_recovered` | A job the watch saw stale is fresh again in every city (in memory: lost on restart) | info | off, 2 | `recovered:<job>` |
+| `hand_kept_overdue` | A hand-kept list (Bezirksbürgermeister, Oberbürgermeister) of an active city is past its 180-day re-check (checked with the watch) | info | off, 2 | `hand-kept:<city>:<list>` |
 
-The watch reads the same freshness specs as the startup check (`FRESHNESS_SPECS` in `app.ts`), so a new source is watched as soon as it has one. It skips its first half hour after a start, while the startup runs refresh what was stale. Defaults follow severity (critical on at 5, warning on at 4, info off at 3); the owner changes them on `/admin`. A new kind: add it to `ALERT_KINDS` (`kinds.ts`) and a builder in `alerts.ts`, and call the builder; `kinds.test.ts` fails for a kind with no builder or a builder with no caller.
+The watch reads the same freshness specs as the startup check (`FRESHNESS_SPECS` in `app.ts`), so a new source is watched as soon as it has one. It skips its first half hour after a start, while the startup runs refresh what was stale, and leaves out a job switched off by a missing key (`KEY_GATED_JOBS` in `app.ts`: TomTom traffic, Firecrawl appointments), which stores nothing by design. Each run hands everything it found to `notifyOwnerBundle()`, which stores each alert on its own and pushes those the noise rule lets through as one push ("City Monitor: N alerts", a line per alert), taking one slot under the cap. Defaults follow severity (critical on at 5, warning on at 3, info off at 2: on Android 3 already plays the default sound, 4 adds a long vibration and a pop-over, 2 is silent); the owner changes them on `/admin`. A new kind: add it to `ALERT_KINDS` (`kinds.ts`) and a builder in `alerts.ts`, and call the builder; `kinds.test.ts` fails for a kind with no builder or a builder with no caller.
 
 ## Push
 
@@ -31,7 +31,8 @@ The watch reads the same freshness specs as the startup check (`FRESHNESS_SPECS`
 - **Daily cap.** At most 50 pushes per UTC day (`alert_push_days`, so it survives the restarts a crash loop causes). Critical alerts count but are never turned away. The first other alert past the cap sends one "Push paused until tomorrow (UTC)" instead; later ones are skipped. A claim the cap turned away is given back, so the alert is not held silent for 24 h. A failed publish gives nothing back: the claim and slot stay taken, the failure shows on `/admin`, and the next eligible repeat tries again. There is no public form, so no kind can be raised by visitors and none needs its own smaller cap.
 - **Crash.** Storing and deciding share a 500 ms deadline; only if the database does not answer in time does the crash publish by the settings last read, unclaimed. Then one publish attempt of at most 2 s; the process exits after at most 3 s (`FATAL_WAIT_MS`). So a crash loop with a healthy database pings once a day. If the database is down at every start, each restart pushes: the ceiling is then ntfy's own 250 messages a day.
 - **Settings fallback.** Every settings read replaces this process's whole copy of the overrides, so a kind switched off stays off during an outage.
-- **Burst.** If many sources go stale at once (a broken database write path), each is its own alert: the cap stops them at 50 and the pause message says so.
+- **Burst.** If many sources go stale at once (a broken database write path), the watch's run sends them as one push. Alerts raised one by one elsewhere (failed jobs) stop at the cap, and the pause message says so.
+- **Before 2026-12-09** stale alerts were one per job and city (`stale:<job>:<city>`): the first watch run pushed 13 times. Those rows stay on `/admin` until marked seen.
 
 ## Admin page
 

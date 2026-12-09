@@ -37,43 +37,68 @@ export function jobFailedAlert(jobName: string, err: unknown): AlertInput {
   };
 }
 
-function hoursOrDays(seconds: number): string {
+/** A duration in words: minutes under an hour, hours under two days, else days. */
+export function duration(seconds: number): string {
+  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min`;
   const hours = seconds / 3600;
   return hours < 48 ? `${Math.round(hours)} h` : `${Math.round(hours / 24)} days`;
 }
 
-export interface StaleSource {
-  jobName: string;
+export interface StaleCity {
   /** Null for a source checked across all cities. */
   cityId: string | null;
   /** Null when no row was ever stored. */
   ageSeconds: number | null;
+}
+
+/** One job whose source is stale in one or more cities. */
+export interface StaleSource {
+  jobName: string;
   expectedSeconds: number;
+  cities: StaleCity[];
 }
 
-function sourceName({ jobName, cityId }: { jobName: string; cityId: string | null }): string {
-  const source = jobName.replace(/^ingest-/, '');
-  return cityId ? `${source} (${cityId})` : source;
+function sourceName(jobName: string): string {
+  return jobName.replace(/^ingest-/, '');
 }
 
+function cityList(cities: StaleCity[]): string {
+  return cities.map((c) => c.cityId).filter((id): id is string => id !== null).join(', ');
+}
+
+/** "no data stored yet in koeln, muenchen; 28 days old in berlin": cities grouped by the same age. */
+function ageGroups(cities: StaleCity[]): string {
+  const groups = new Map<string, StaleCity[]>();
+  for (const city of cities) {
+    const age = city.ageSeconds === null ? 'no data stored yet' : `newest data ${duration(city.ageSeconds)} old`;
+    groups.set(age, [...(groups.get(age) ?? []), city]);
+  }
+  return [...groups].map(([age, group]) => {
+    const where = cityList(group);
+    return where ? `${age} in ${where}` : age;
+  }).join('; ');
+}
+
+/** One alert per job, listing every city it is stale in, so a job broken everywhere is one alert. */
 export function sourceStaleAlert(stale: StaleSource): AlertInput {
-  const age = stale.ageSeconds === null ? 'No data stored yet' : `Newest data is ${hoursOrDays(stale.ageSeconds)} old`;
+  const where = cityList(stale.cities);
+  const groups = ageGroups(stale.cities);
   return {
     kind: 'source_stale',
     severity: 'warning',
-    title: `Stale: ${sourceName(stale)}`,
-    message: `${age}; it normally updates within ${hoursOrDays(stale.expectedSeconds)}. Job "${stale.jobName}" is still running but storing nothing new; its log lines say why.`,
-    repeatKey: `stale:${stale.jobName}:${stale.cityId ?? '*'}`,
+    title: `Stale: ${sourceName(stale.jobName)}${where ? ` (${where})` : ''}`,
+    message: `${groups.charAt(0).toUpperCase()}${groups.slice(1)}. It normally updates within ${duration(stale.expectedSeconds)}. Job "${stale.jobName}" is still running but storing nothing new; its log lines say why.`,
+    repeatKey: `stale:${stale.jobName}`,
   };
 }
 
-export function sourceRecoveredAlert(source: { jobName: string; cityId: string | null }): AlertInput {
+export function sourceRecoveredAlert(jobName: string): AlertInput {
   return {
     kind: 'source_recovered',
     severity: 'info',
-    title: `Recovered: ${sourceName(source)}`,
-    message: `Job "${source.jobName}" is storing fresh data again.`,
-    repeatKey: `recovered:${source.jobName}:${source.cityId ?? '*'}`,
+    title: `Recovered: ${sourceName(jobName)}`,
+    message: `Job "${jobName}" is storing fresh data again in every city.`,
+    repeatKey: `recovered:${jobName}`,
   };
 }
 
