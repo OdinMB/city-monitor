@@ -34,6 +34,8 @@
     "express-rate-limit": "^8.7.1",
     "fast-xml-parser": "^5.4.1",
     "helmet": "^8.1.0",
+    "hyparquet": "1.35.0",
+    "hyparquet-compressors": "1.1.5",
     "node-cron": "^4.6.0",
     "postgres": "^3.4",
     "saxes": "^6.0.0",

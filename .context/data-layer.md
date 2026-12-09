@@ -118,7 +118,7 @@ The `snapshots.type` column uses concrete data source names (not categories), so
 | `viz-roadworks` | Roadworks of every city (VIZ Berlin, Hamburg, Köln, München; the name is historical) |
 | `tomtom-traffic` | TomTom traffic incidents |
 | `aponet` | aponet.de emergency pharmacies |
-| `osm-aeds` | OpenStreetMap AED locations (Overpass) |
+| `osm-aeds` | OpenStreetMap AED locations (ohsome API with `OHSOME_API_KEY`, else Overpass) |
 | `mss-social-atlas` | Social atlas of every provider (MSS WFS, Hamburg Sozialmonitoring, Köln Datenkatalog) |
 | `lageso-wastewater` | Lageso wastewater viral monitoring |
 | `rki-ifsg-cases` | RKI lab-confirmed influenza and RSV cases by Land, for the wastewater tile ([wastewater.md](wastewater.md#reported-cases-rki-ifsg)) |

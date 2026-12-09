@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { createCache } from '../lib/cache.js';
 import { createAedIngestion } from './ingest-aeds.js';
 import type { AedLocation } from '@city-monitor/shared';
@@ -45,9 +46,55 @@ const mockOverpassResponse = {
 
 const noWait = async () => {};
 
+/** An ohsome features.parquet answer with three AEDs (see lib/ohsome.test.ts). */
+function ohsomeAnswer(): Response {
+  return new Response(readFileSync(new URL('./fixtures/ohsome-aeds.parquet', import.meta.url)));
+}
+
 describe('ingest-aeds', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    // Overpass only, unless a test sets the key
+    vi.stubEnv('OHSOME_API_KEY', '');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  describe('with an ohsome key', () => {
+    beforeEach(() => {
+      vi.stubEnv('ACTIVE_CITIES', 'berlin');
+      vi.stubEnv('OHSOME_API_KEY', 'test-key');
+    });
+
+    it('asks ohsome for the city box with the key and keeps its AEDs, without asking Overpass', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ohsomeAnswer());
+      const cache = createCache();
+      await createAedIngestion(cache, null, noWait)();
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0]!;
+      expect(String(url)).toBe('https://api.heigit.org/ohsome-api/v2/extraction/features.parquet');
+      expect((init?.headers as Record<string, string>).Authorization).toBe('test-key');
+      expect(JSON.parse(String(init?.body))).toMatchObject({ aoi: [13.09, 52.34, 13.76, 52.68], time: 'latest' });
+      const aeds = cache.get<AedLocation[]>('berlin:aed:locations')!;
+      expect(aeds).toHaveLength(3);
+      expect(aeds[0]).toMatchObject({ id: 'aed-1645508411', indoor: true, description: 'Neben dem Info-Tresen' });
+      expect(aeds[1]).toMatchObject({ operator: 'Sparkasse', openingHours: 'Mo-Fr 08:00-18:00', access: 'customers' });
+    });
+
+    it('falls back to Overpass when ohsome refuses or answers something that is not Parquet', async () => {
+      for (const ohsome of [new Response('Quota Exceeded', { status: 403 }), new Response('<html>error</html>')]) {
+        vi.restoreAllMocks();
+        const fetchSpy = vi.spyOn(globalThis, 'fetch')
+          .mockResolvedValueOnce(ohsome)
+          .mockResolvedValueOnce(new Response(JSON.stringify(mockOverpassResponse)));
+        const cache = createCache();
+        await createAedIngestion(cache, null, noWait)();
+        expect(fetchSpy.mock.calls.map(([u]) => new URL(String(u)).hostname)).toEqual(['api.heigit.org', 'overpass-api.de']);
+        expect(cache.get<AedLocation[]>('berlin:aed:locations')).toHaveLength(3);
+      }
+    });
   });
 
   describe('when Overpass is busy', () => {
