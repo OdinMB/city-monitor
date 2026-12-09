@@ -145,6 +145,22 @@ function KindRow({ item, adminKey }: { item: AdminKindSetting; adminKey: string 
   );
 }
 
+function MarkAllSeen({ adminKey }: { adminKey: string }) {
+  const queryClient = useQueryClient();
+  const all = useMutation({
+    mutationFn: () => adminApi.markAllSeen(adminKey),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin-overview'] }),
+  });
+  return (
+    <div className="flex items-center gap-3">
+      <button type="button" className={BUTTON} disabled={all.isPending} onClick={() => all.mutate()}>
+        {all.isPending ? 'Marking…' : 'Mark all as seen'}
+      </button>
+      {all.isError && <span role="alert" className="text-sm text-red-600 dark:text-red-400">Could not mark them seen.</span>}
+    </div>
+  );
+}
+
 function AlertRow({ alert, adminKey }: { alert: AdminAlert; adminKey: string }) {
   const queryClient = useQueryClient();
   const seen = useMutation({
@@ -258,6 +274,7 @@ export function AdminPage() {
               <p className="text-xs text-muted mb-2">
                 A problem that keeps happening pushes again once a day while it is unseen; after you mark it seen, the next occurrence pushes at once.
               </p>
+              {unseen > 0 && <div className="mb-2"><MarkAllSeen adminKey={adminKey} /></div>}
               {overview.data.alerts.length === 0 ? (
                 <p className="text-sm text-muted">No alerts.</p>
               ) : (

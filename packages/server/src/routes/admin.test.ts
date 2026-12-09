@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 const store = vi.hoisted(() => ({
   listAlerts: vi.fn(),
   markAlertSeen: vi.fn(),
+  markAllAlertsSeen: vi.fn(),
   readOverrides: vi.fn(),
   writeOverride: vi.fn(),
   readPushDay: vi.fn(),
@@ -25,6 +26,7 @@ const ROUTES: Array<{ method: string; path: string; body?: unknown }> = [
   { method: 'POST', path: '/api/admin/alerts/1/seen' },
   { method: 'PUT', path: '/api/admin/push-settings/source_stale', body: { enabled: false, priority: 2 } },
   { method: 'POST', path: '/api/admin/push-test' },
+  { method: 'POST', path: '/api/admin/alerts/seen' },
 ];
 
 describe('admin API', () => {
@@ -50,6 +52,7 @@ describe('admin API', () => {
     vi.stubEnv('NTFY_TOKEN', TOKEN);
     store.listAlerts.mockResolvedValue([{ id: 1, kind: 'source_stale', severity: 'warning', title: 'Stale: pollen (berlin)', message: 'm', count: 1, firstOccurredAt: '', lastOccurredAt: '', seenAt: null, pushedAt: null }]);
     store.markAlertSeen.mockResolvedValue(true);
+    store.markAllAlertsSeen.mockResolvedValue(4);
     store.readOverrides.mockResolvedValue([]);
     store.writeOverride.mockResolvedValue({ kind: 'source_stale', enabled: false, priority: 2, updatedAt: '' });
     store.readPushDay.mockResolvedValue({ sent: 3, lastFailure: { at: '2026-12-08T00:00:00Z', reason: 'HTTP 429' } });
@@ -80,6 +83,7 @@ describe('admin API', () => {
     }
     expect(store.listAlerts).not.toHaveBeenCalled();
     expect(store.markAlertSeen).not.toHaveBeenCalled();
+    expect(store.markAllAlertsSeen).not.toHaveBeenCalled();
     expect(store.writeOverride).not.toHaveBeenCalled();
     expect(ntfy.fetch).not.toHaveBeenCalled();
   });
@@ -103,6 +107,13 @@ describe('admin API', () => {
     expect(body.push).toEqual({ configured: true, cap: { sent: 3, limit: 50 }, lastFailure: { at: '2026-12-08T00:00:00Z', reason: 'HTTP 429' } });
     expect(body.kinds.map((k: { kind: string }) => k.kind)).toContain('server_crash');
     expect(body.alerts).toHaveLength(1);
+  });
+
+  it('marks every unseen alert seen at once and says how many', async () => {
+    const res = await call(ROUTES[4]!, KEY);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, marked: 4 });
+    expect(store.markAlertSeen).not.toHaveBeenCalled();
   });
 
   it('saves a valid setting and refuses an invalid one or an unknown kind', async () => {
