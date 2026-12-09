@@ -3,8 +3,8 @@
  * meaning, not per caller. Every alert names one, so the owner can switch a
  * kind's push on or off and set how loud it is on the admin page.
  *
- * Defaults follow the severity (critical on at 5, warning on at 4, info off
- * at 3); a kind the owner asked for explicitly may default on against that.
+ * Defaults follow the severity (critical on at 5, warning on at 3, info off
+ * at 2: the owner found 4 too loud for a warning); a kind the owner asked for explicitly may default on against that.
  */
 
 export type AlertSeverity = 'critical' | 'warning' | 'info';
@@ -62,8 +62,10 @@ export const ALERT_KIND_IDS = Object.keys(ALERT_KINDS) as AlertKind[];
 
 const SEVERITY_DEFAULTS: Record<AlertSeverity, PushSetting> = {
   critical: { enabled: true, priority: 5 },
-  warning: { enabled: true, priority: 4 },
-  info: { enabled: false, priority: 3 },
+  // 3 already plays the default sound; 4 adds a long vibration and a pop-over
+  warning: { enabled: true, priority: 3 },
+  // 2 is silent, in the notification drawer
+  info: { enabled: false, priority: 2 },
 };
 
 export function isAlertKind(value: unknown): value is AlertKind {

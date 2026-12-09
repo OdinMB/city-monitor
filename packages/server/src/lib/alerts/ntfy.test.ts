@@ -60,6 +60,21 @@ describe('publishNtfy', () => {
     }
   });
 
+  it("names ntfy's own error code, and nothing else from the refusal's body", async () => {
+    const body = JSON.stringify({ code: 42901, http: 429, error: `limit reached for ${TOPIC}`, link: 'https://ntfy.sh/docs/publish/#limitations' });
+    const fetchImpl = vi.fn().mockResolvedValueOnce(new Response(body, { status: 429 })) as unknown as typeof fetch;
+    const result = await publishNtfy(push, { fetchImpl });
+    expect(result).toEqual({ ok: false, reason: 'HTTP 429 (ntfy 42901)' });
+    expect(JSON.stringify(result)).not.toContain(TOPIC);
+  });
+
+  it('ignores a body that is not ntfy JSON or carries no plain code', async () => {
+    for (const body of ['<html>busy</html>', '{"code":"42901"}', '{"code":1.5}', 'null']) {
+      const fetchImpl = vi.fn().mockResolvedValueOnce(new Response(body, { status: 429 })) as unknown as typeof fetch;
+      expect(await publishNtfy(push, { fetchImpl })).toEqual({ ok: false, reason: 'HTTP 429' });
+    }
+  });
+
   it('retries a timeout once, and makes one attempt with retries 0', async () => {
     const timeout = Object.assign(new Error(`timed out posting ${TOPIC}`), { name: 'TimeoutError' });
     const twice = vi.fn().mockRejectedValue(timeout) as unknown as typeof fetch & ReturnType<typeof vi.fn>;

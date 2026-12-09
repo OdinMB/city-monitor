@@ -22,19 +22,39 @@ describe('staleAfterSeconds', () => {
   });
 });
 
+const kindsPerRun = (notify: ReturnType<typeof vi.fn>) => notify.mock.calls.map(([alerts]) => (alerts as { kind: string }[]).map((a) => a.kind));
+
 describe('the source watch', () => {
-  it('flags a source past three times its expected age, and one with no data', async () => {
-    const { watch, notify } = setup([[row(3 * HOUR - 1), row(3 * HOUR + 1), { ...row(null), cityId: 'hamburg' }]]);
+  it('flags the cities past three times the expected age, or with no data, as one alert per job', async () => {
+    const { watch, notify } = setup([[
+      { ...row(3 * HOUR - 1), cityId: 'koeln' },
+      row(3 * HOUR + 1),
+      { ...row(null), cityId: 'hamburg' },
+      { ...row(null), jobName: 'ingest-aeds', cityId: 'muenchen' },
+    ]]);
     await watch();
-    expect(notify.mock.calls.map(([a]) => a.repeatKey)).toEqual(['stale:ingest-weather:berlin', 'stale:ingest-weather:hamburg']);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const [alerts] = notify.mock.calls[0]!;
+    expect(alerts.map((a: { repeatKey: string }) => a.repeatKey)).toEqual(['stale:ingest-weather', 'stale:ingest-aeds']);
+    expect(alerts[0].title).toBe('Stale: weather (berlin, hamburg)');
+    expect(alerts[0].title).not.toContain('koeln');
   });
 
-  it('says once when a stale source is fresh again', async () => {
-    const { watch, notify } = setup([[row(10 * HOUR)], [row(60)], [row(60)]]);
+  it('hands every alert of a run over at once, so they push as one', async () => {
+    const { watch, notify } = setup([[row(10 * HOUR), { ...row(10 * HOUR), jobName: 'ingest-pollen' }]]);
     await watch();
-    await watch();
-    await watch();
-    expect(notify.mock.calls.map(([a]) => a.kind)).toEqual(['source_stale', 'source_recovered']);
+    expect(kindsPerRun(notify)).toEqual([['source_stale', 'source_stale']]);
+  });
+
+  it('says once when a stale job is fresh again in every city', async () => {
+    const { watch, notify } = setup([
+      [row(10 * HOUR), { ...row(10 * HOUR), cityId: 'hamburg' }],
+      [row(60), { ...row(10 * HOUR), cityId: 'hamburg' }],
+      [row(60), { ...row(60), cityId: 'hamburg' }],
+      [row(60), { ...row(60), cityId: 'hamburg' }],
+    ]);
+    for (let i = 0; i < 4; i++) await watch();
+    expect(kindsPerRun(notify)).toEqual([['source_stale'], ['source_stale'], ['source_recovered'], []]);
   });
 
   it('checks nothing in the first half hour after a start', async () => {

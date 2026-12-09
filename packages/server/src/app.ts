@@ -116,6 +116,22 @@ export const BERLIN_ONLY_JOBS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Jobs that skip their whole run without these variables, so the source watch
+ * (owner alerts) leaves them out while one is unset. A job that only drops one
+ * provider without its key (WAQI, Geofox, DB FaSta) is not listed: its spec
+ * still sees the other providers' rows.
+ */
+export const KEY_GATED_JOBS: Readonly<Record<string, readonly string[]>> = {
+  'ingest-traffic': ['TOMTOM_API_KEY'],
+  'ingest-appointments': ['FIRECRAWL_API_KEY'],
+};
+
+/** The specs the source watch checks: a job switched off by a missing key stores nothing by design, so it is not stale. */
+export function watchedSpecs<T extends { jobName: string }>(specs: T[], env: NodeJS.ProcessEnv = process.env): T[] {
+  return specs.filter((spec) => (KEY_GATED_JOBS[spec.jobName] ?? []).every((name) => env[name]?.trim()));
+}
+
+/**
  * A job's freshness spec as declared here. `serves` mirrors the city filter in
  * the job's handler: each active city it accepts must have a fresh row, so a
  * newly activated city gets its data at startup. Keep the two in step.
@@ -309,7 +325,7 @@ export async function createApp(options?: {
 
   const retainData = db ? createDataRetention(db) : async () => {};
   const watchSources = db
-    ? createSourceWatch(db, freshnessSpecs, { handKept: () => synthetic ? [] : overdueHandKeptLists() })
+    ? createSourceWatch(db, watchedSpecs(freshnessSpecs), { handKept: () => synthetic ? [] : overdueHandKeptLists() })
     : async () => {};
 
   const s = (name: string) => stale.has(name); // shorthand for runOnStart

@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { BERLIN_ONLY_JOBS, createApp } from './app.js';
+import { BERLIN_ONLY_JOBS, createApp, watchedSpecs } from './app.js';
 import { BERLIN_OWN_SOURCES } from './lib/city-features.js';
 import { hamburg } from './config/cities/hamburg.js';
 import { CK } from './lib/cache-keys.js';
@@ -62,6 +62,15 @@ function rowsFreshFor(freshCities: string[]) {
     return freshCities.filter((id) => params.includes(id)).map((id) => ({ city_id: id, epoch }));
   };
 }
+
+describe('the source watch specs', () => {
+  const specs = [{ jobName: 'ingest-traffic' }, { jobName: 'ingest-appointments' }, { jobName: 'ingest-pollen' }];
+
+  it('leave out a job switched off by a missing key, and keep it once the key is set', () => {
+    expect(watchedSpecs(specs, {}).map((s) => s.jobName)).toEqual(['ingest-pollen']);
+    expect(watchedSpecs(specs, { TOMTOM_API_KEY: 'k', FIRECRAWL_API_KEY: ' ' }).map((s) => s.jobName)).toEqual(['ingest-traffic', 'ingest-pollen']);
+  });
+});
 
 describe('createApp in synthetic mode', () => {
   afterEach(() => {

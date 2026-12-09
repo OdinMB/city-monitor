@@ -143,13 +143,32 @@ function pausedPush(): NtfyPush {
     title: 'Push paused until tomorrow (UTC)',
     message: `${DAILY_PUSH_CAP} pushes went out today, the daily limit. Alerts are still recorded on the admin page, and critical ones still push; the rest resume at midnight UTC.`,
     severity: 'warning',
-    priority: 4,
+    priority: 3,
     click: adminPageUrl(),
   };
 }
 
 function alertPush(input: AlertInput, priority: PushPriority): NtfyPush {
   return { title: input.title, message: input.message, severity: input.severity, priority, click: adminPageUrl() };
+}
+
+const SEVERITY_RANK: Record<AlertSeverity, number> = { info: 0, warning: 1, critical: 2 };
+
+/**
+ * One push for several alerts: each alert's title on a line, at the loudest
+ * of their priorities and the highest severity. A single alert pushes as itself.
+ */
+export function bundlePush(alerts: { input: AlertInput; priority: PushPriority }[]): NtfyPush {
+  if (alerts.length === 1) return alertPush(alerts[0]!.input, alerts[0]!.priority);
+  const priority = Math.max(...alerts.map((a) => a.priority)) as PushPriority;
+  const severity = alerts.map((a) => a.input.severity).reduce((a, b) => (SEVERITY_RANK[b] > SEVERITY_RANK[a] ? b : a));
+  return {
+    title: `City Monitor: ${alerts.length} alerts`,
+    message: `${alerts.map((a) => `• ${a.input.title}`).join('\n')}\nDetails on the admin page.`,
+    severity,
+    priority,
+    click: adminPageUrl(),
+  };
 }
 
 /** Only the error's type: its text can quote a URL, a query or a key. */
@@ -166,20 +185,35 @@ async function claim(alertId: number): Promise<PushClaim | 'refused' | null> {
   }
 }
 
+export interface StoredAlert {
+  input: AlertInput;
+  /** Null when the alert could not be stored: it pushes unclaimed. */
+  alertId: number | null;
+}
+
 /**
- * The push to publish (the alert, or the day's one pause message), or null.
- * Past the cap only critical alerts get a slot; the first other alert turned
- * away gives its claim back and returns the pause message.
+ * The push to publish for one or more alerts (one push, the alert itself or a
+ * bundle of them, or the day's one pause message), or null. Each alert whose
+ * kind pushes and whose claim (the noise rule) succeeds goes in; the bundle
+ * takes one slot under the cap. Past the cap only a bundle holding a critical
+ * alert gets a slot; the first other one turned away gives its claims back
+ * and returns the pause message.
  */
-async function decide(input: AlertInput, alertId: number | null, now: Date): Promise<NtfyPush | null> {
-  const setting = await settingFor(input.kind);
-  if (!setting.enabled) return null;
-  const pushClaim = alertId === null ? null : await claim(alertId);
-  if (pushClaim === 'refused') return null;
+async function decide(alerts: StoredAlert[], now: Date): Promise<NtfyPush | null> {
+  const included: { input: AlertInput; priority: PushPriority; claim: PushClaim | null }[] = [];
+  for (const { input, alertId } of alerts) {
+    const setting = await settingFor(input.kind);
+    if (!setting.enabled) continue;
+    const pushClaim = alertId === null ? null : await claim(alertId);
+    if (pushClaim === 'refused') continue;
+    included.push({ input, priority: setting.priority, claim: pushClaim });
+  }
+  if (included.length === 0) return null;
 
   const day = utcDay(now);
-  if (await takeSlot(day, input.severity === 'critical')) return alertPush(input, setting.priority);
-  if (pushClaim) {
+  if (await takeSlot(day, included.some((a) => a.input.severity === 'critical'))) return bundlePush(included);
+  for (const { claim: pushClaim } of included) {
+    if (!pushClaim) continue;
     try {
       await releasePush(pushClaim);
     } catch (err) {
@@ -212,9 +246,14 @@ export async function publish(push: NtfyPush, kind: string, now: Date, options: 
 
 /** The decision alone, for `notify.ts` to bound by a deadline. Throws nothing it does not catch. */
 export async function decidePush(input: AlertInput, alertId: number | null, now = new Date()): Promise<NtfyPush | null> {
-  if (!ntfyConfigured()) return null;
+  return decideBundlePush([{ input, alertId }], now);
+}
+
+/** The decision for alerts raised together, as one push. Throws nothing it does not catch. */
+export async function decideBundlePush(alerts: StoredAlert[], now = new Date()): Promise<NtfyPush | null> {
+  if (!ntfyConfigured() || alerts.length === 0) return null;
   try {
-    return await decide(input, alertId, now);
+    return await decide(alerts, now);
   } catch (err) {
     log.warn(`push decision failed (${errorName(err)})`);
     return null;

@@ -10,8 +10,8 @@
  */
 import type { Db } from '../../db/index.js';
 import { newestRowAges, type FreshnessSpec } from '../../db/warm-cache.js';
-import { handKeptOverdueAlert, sourceRecoveredAlert, sourceStaleAlert } from './alerts.js';
-import { notifyOwner } from './notify.js';
+import { handKeptOverdueAlert, sourceRecoveredAlert, sourceStaleAlert, type StaleCity } from './alerts.js';
+import { notifyOwnerBundle } from './notify.js';
 import type { AlertInput } from './store.js';
 
 /** A source is stale once its newest row is this many times its expected age… */
@@ -35,31 +35,44 @@ export interface HandKeptList {
 export interface SourceWatchOptions {
   handKept?: () => HandKeptList[];
   uptimeSeconds?: () => number;
-  notify?: (input: AlertInput) => Promise<void>;
+  /** Takes every alert of one run at once, so they go out as one push. */
+  notify?: (inputs: AlertInput[]) => Promise<void>;
   ages?: typeof newestRowAges;
 }
 
+/**
+ * One alert per job (listing the cities it is stale in), and everything one
+ * run finds goes to the owner as one push.
+ */
 export function createSourceWatch(db: Db, specs: FreshnessSpec[], options: SourceWatchOptions = {}) {
-  const { handKept = () => [], uptimeSeconds = () => process.uptime(), notify = notifyOwner, ages = newestRowAges } = options;
-  /** Sources this process last saw stale, for the recovered alert; lost on restart. */
+  const { handKept = () => [], uptimeSeconds = () => process.uptime(), notify = notifyOwnerBundle, ages = newestRowAges } = options;
+  /** Jobs this process last saw stale, for the recovered alert; lost on restart. */
   const staleNow = new Set<string>();
 
   return async function watchSources(): Promise<void> {
     if (uptimeSeconds() < WATCH_GRACE_SECONDS) return;
 
+    const byJob = new Map<string, { expectedSeconds: number; stale: StaleCity[] }>();
     for (const row of await ages(db, specs)) {
-      const key = `${row.jobName}:${row.cityId ?? '*'}`;
-      const expected = staleAfterSeconds(row.maxAgeSeconds);
-      if (row.ageSeconds === null || row.ageSeconds > expected) {
-        staleNow.add(key);
-        await notify(sourceStaleAlert({ jobName: row.jobName, cityId: row.cityId, ageSeconds: row.ageSeconds, expectedSeconds: row.maxAgeSeconds }));
-      } else if (staleNow.delete(key)) {
-        await notify(sourceRecoveredAlert({ jobName: row.jobName, cityId: row.cityId }));
+      const job = byJob.get(row.jobName) ?? { expectedSeconds: row.maxAgeSeconds, stale: [] };
+      byJob.set(row.jobName, job);
+      if (row.ageSeconds === null || row.ageSeconds > staleAfterSeconds(row.maxAgeSeconds)) {
+        job.stale.push({ cityId: row.cityId, ageSeconds: row.ageSeconds });
       }
     }
 
-    for (const list of handKept()) {
-      await notify(handKeptOverdueAlert(list.cityId, list.what, list.lastVerified, list.ageDays));
+    const alerts: AlertInput[] = [];
+    for (const [jobName, job] of byJob) {
+      if (job.stale.length > 0) {
+        staleNow.add(jobName);
+        alerts.push(sourceStaleAlert({ jobName, expectedSeconds: job.expectedSeconds, cities: job.stale }));
+      } else if (staleNow.delete(jobName)) {
+        alerts.push(sourceRecoveredAlert(jobName));
+      }
     }
+    for (const list of handKept()) {
+      alerts.push(handKeptOverdueAlert(list.cityId, list.what, list.lastVerified, list.ageDays));
+    }
+    await notify(alerts);
   };
 }

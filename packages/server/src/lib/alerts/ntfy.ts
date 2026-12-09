@@ -2,7 +2,8 @@
  * One push to ntfy (.context/owner-alerts.md, "Push"). Posts JSON to the
  * server's root with the topic in the body, never in the URL, so nothing that
  * logs a URL can leak it. A failure comes back as a short reason (`HTTP 429`,
- * `timed out`, a network code), never as error text or a header: the request's
+ * `HTTP 429 (ntfy 42901)`, `timed out`, a network code), never as error text
+ * or a header: the request's
  * headers hold the token and its body the topic.
  *
  * Deliberately plain `fetch`, not the logger's `log.fetch`, and nothing here
@@ -58,14 +59,29 @@ export function ntfyConfigured(): boolean {
 }
 
 class HttpStatusError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly ntfyCode: number | null = null) {
     super(`HTTP ${status}`);
+  }
+}
+
+/**
+ * ntfy's own error code from a refusal's JSON body (`{"code":42901,…}`), which
+ * tells its limits apart: 42901 requests, 42908 daily messages, 42909 failed
+ * logins, 40101 unauthorized. Only the number is kept: the body's other fields
+ * are free text.
+ */
+export function ntfyErrorCode(body: string): number | null {
+  try {
+    const code = (JSON.parse(body) as { code?: unknown } | null)?.code;
+    return typeof code === 'number' && Number.isInteger(code) && code >= 10000 && code <= 99999 ? code : null;
+  } catch {
+    return null;
   }
 }
 
 /** Why an attempt failed, in words safe to log and store. */
 function failureReason(err: unknown): string {
-  if (err instanceof HttpStatusError) return `HTTP ${err.status}`;
+  if (err instanceof HttpStatusError) return err.ntfyCode ? `HTTP ${err.status} (ntfy ${err.ntfyCode})` : `HTTP ${err.status}`;
   const e = err as { name?: unknown; code?: unknown; cause?: { code?: unknown } } | null;
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'timed out';
   const code = typeof e?.cause?.code === 'string' ? e.cause.code : typeof e?.code === 'string' ? e.code : null;
@@ -115,9 +131,9 @@ export async function publishNtfy(push: NtfyPush, { retries = 1, timeoutMs = PUB
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetchImpl(`${base}/`, { method: 'POST', headers, body, signal: AbortSignal.timeout(timeoutMs) });
-      // Drain the body so the connection is released; its content is not needed.
-      await res.arrayBuffer().catch(() => undefined);
-      if (!res.ok) throw new HttpStatusError(res.status);
+      // Read the body so the connection is released; on a refusal it carries ntfy's code.
+      const text = await res.text().catch(() => '');
+      if (!res.ok) throw new HttpStatusError(res.status, ntfyErrorCode(text));
       return { ok: true };
     } catch (err) {
       lastError = err;

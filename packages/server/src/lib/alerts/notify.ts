@@ -11,7 +11,7 @@
  * healthy database pings once a day, not at every restart.
  */
 import { createLogger } from '../logger.js';
-import { decidePush, publish, pushWithoutDatabase } from './push.js';
+import { decideBundlePush, decidePush, publish, pushWithoutDatabase, type StoredAlert } from './push.js';
 import { recordAlert, type AlertInput } from './store.js';
 
 const log = createLogger('owner-alerts');
@@ -70,6 +70,33 @@ export async function notifyOwner(input: AlertInput, { now = new Date() }: Notif
     if (push) {
       await publish(push, input.kind, now, crash ? { retries: 0, timeoutMs: CRASH_PUBLISH_TIMEOUT_MS } : {});
     }
+  } catch {
+    // Never throws: an alert must not take its caller down.
+  }
+}
+
+/**
+ * Several alerts raised together (one run of the source watch): each is stored
+ * on its own, as with `notifyOwner`, and those that would push go out as one
+ * push listing them, taking one slot under the daily cap. Not for crashes,
+ * which keep their own deadline. Never throws.
+ */
+export async function notifyOwnerBundle(inputs: AlertInput[], { now = new Date() }: NotifyOptions = {}): Promise<void> {
+  try {
+    if (inputs.length === 0) return;
+    const stored: StoredAlert[] = [];
+    for (const input of inputs) {
+      log.warn(`alert ${input.kind}: ${input.title}`);
+      let alertId: number | null = null;
+      try {
+        alertId = await recordAlert(input);
+      } catch (err) {
+        log.warn(`could not store the alert (${err instanceof Error ? err.name : typeof err}): pushing unclaimed`);
+      }
+      stored.push({ input, alertId });
+    }
+    const push = await decideBundlePush(stored, now);
+    if (push) await publish(push, [...new Set(inputs.map((i) => i.kind))].join(','), now);
   } catch {
     // Never throws: an alert must not take its caller down.
   }

@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const store = vi.hoisted(() => ({ recordAlert: vi.fn() }));
 vi.mock('./store.js', () => store);
 
-const push = vi.hoisted(() => ({ decidePush: vi.fn(), publish: vi.fn(), pushWithoutDatabase: vi.fn() }));
+const push = vi.hoisted(() => ({ decidePush: vi.fn(), decideBundlePush: vi.fn(), publish: vi.fn(), pushWithoutDatabase: vi.fn() }));
 vi.mock('./push.js', () => push);
 
-import { CRASH_DECISION_MS, notifyOwner } from './notify.js';
+import { CRASH_DECISION_MS, notifyOwner, notifyOwnerBundle } from './notify.js';
 import { serverCrashAlert, sourceStaleAlert } from './alerts.js';
 
-const stale = sourceStaleAlert({ jobName: 'ingest-pollen', cityId: 'berlin', ageSeconds: 400_000, expectedSeconds: 86_400 });
+const stale = sourceStaleAlert({ jobName: 'ingest-pollen', expectedSeconds: 86_400, cities: [{ cityId: 'berlin', ageSeconds: 400_000 }] });
 const decided = { title: 't', message: 'm', severity: 'warning', priority: 4 };
 
 describe('notifyOwner', () => {
@@ -57,5 +57,29 @@ describe('notifyOwner', () => {
     await notifyOwner(serverCrashAlert('unhandledRejection', new Error('x')));
     expect(push.pushWithoutDatabase).not.toHaveBeenCalled();
     expect(push.publish).toHaveBeenCalledWith(decided, 'server_crash', expect.any(Date), expect.objectContaining({ retries: 0 }));
+  });
+});
+
+describe('notifyOwnerBundle', () => {
+  const other = sourceStaleAlert({ jobName: 'ingest-aeds', expectedSeconds: 86_400, cities: [{ cityId: 'koeln', ageSeconds: null }] });
+  beforeEach(() => {
+    store.recordAlert.mockResolvedValueOnce(7).mockRejectedValueOnce(new Error('db down'));
+    push.decideBundlePush.mockResolvedValue(decided);
+    push.publish.mockResolvedValue({ ok: true });
+  });
+  afterEach(() => vi.clearAllMocks());
+
+  it('stores each alert, then decides and publishes them as one push', async () => {
+    await notifyOwnerBundle([stale, other]);
+    expect(store.recordAlert).toHaveBeenCalledTimes(2);
+    expect(push.decideBundlePush).toHaveBeenCalledWith([{ input: stale, alertId: 7 }, { input: other, alertId: null }], expect.any(Date));
+    expect(push.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing for an empty run, and never throws', async () => {
+    await notifyOwnerBundle([]);
+    expect(push.publish).not.toHaveBeenCalled();
+    push.publish.mockRejectedValue(new Error('boom'));
+    await expect(notifyOwnerBundle([stale])).resolves.toBeUndefined();
   });
 });
