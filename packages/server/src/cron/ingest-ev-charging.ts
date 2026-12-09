@@ -13,7 +13,7 @@ import { getActiveCities } from '../config/index.js';
 import { createLogger } from '../lib/logger.js';
 import { CK } from '../lib/cache-keys.js';
 import {
-  BNETZA_REGISTER_PAGE, createCsvRecordReader, createRegisterCollector, findRegisterCsv,
+  BNETZA_REGISTER_PAGE, createCsvRecordReader, createRegisterCollector, createRegisterDecoder, findRegisterCsv,
   hamburgChargingStatusUrl, parseHamburgChargingStatus,
   type EvChargingStatus, type LiveStation, type RegisterTarget,
 } from '../lib/ev-charging.js';
@@ -32,18 +32,19 @@ export const EV_CHARGING_STATUS_TTL_SECONDS = 900;
 /** The status query has about 2,540 charge points at 1,000 a page. */
 const MAX_STATUS_PAGES = 6;
 
-/** Stream the CSV through the record reader into the collector. */
-async function readRegister(res: Response, collector: ReturnType<typeof createRegisterCollector>): Promise<void> {
+/** Stream the CSV through the record reader into the collector; the encoding it came in. */
+async function readRegister(res: Response, collector: ReturnType<typeof createRegisterCollector>): Promise<string | null> {
   const reader = res.body!.getReader();
-  const decoder = new TextDecoder('utf-8');
+  const decoder = createRegisterDecoder();
   const csv = createCsvRecordReader(';');
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    for (const record of csv.push(decoder.decode(value, { stream: true }))) collector.add(record);
+    for (const record of csv.push(decoder.decode(value))) collector.add(record);
   }
-  for (const record of csv.push(decoder.decode())) collector.add(record);
+  for (const record of csv.push(decoder.end())) collector.add(record);
   for (const record of csv.end()) collector.add(record);
+  return decoder.encoding();
 }
 
 function target(city: CityConfig): RegisterTarget | null {
@@ -82,7 +83,7 @@ export function createEvChargingIngestion(cache: Cache, db: Db | null = null) {
       return;
     }
     const collector = createRegisterCollector(targets);
-    await readRegister(res, collector);
+    const encoding = await readRegister(res, collector);
     const byCity = collector.result();
 
     for (const t of targets) {
@@ -104,7 +105,7 @@ export function createEvChargingIngestion(cache: Cache, db: Db | null = null) {
       const points = stations.reduce((sum, s) => sum + s.points, 0);
       log.info(`${t.cityId}: ${stations.length} charging stations, ${points} charge points (register ${csv.edition})`);
     }
-    log.info(`register ${csv.edition}: ${collector.rowCount()} rows read`);
+    log.info(`register ${csv.edition}: ${collector.rowCount()} rows read (${encoding ?? 'ASCII'})`);
   };
 }
 
