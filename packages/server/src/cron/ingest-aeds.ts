@@ -5,8 +5,13 @@ import { saveAeds } from '../db/writes.js';
 import { getActiveCities } from '../config/index.js';
 import { createLogger, describeError } from '../lib/logger.js';
 import { CK } from '../lib/cache-keys.js';
+import { ohsomeFeaturesRequest, parseOhsomeNodes } from '../lib/ohsome.js';
 
 const log = createLogger('ingest-aeds');
+
+/** The ohsome extraction may take up to 240 s by its docs; a city's AEDs took far less. */
+const OHSOME_TIMEOUT_MS = 120_000;
+const OHSOME_FILTER = 'emergency=defibrillator and type:node';
 
 export type { AedLocation };
 
@@ -135,6 +140,40 @@ async function askInstance(cityId: string, url: string, query: string, wait: (ms
   }
 }
 
+/**
+ * The city's AEDs from ohsome, when `OHSOME_API_KEY` is set; null when it is
+ * not set or gave no usable answer, and Overpass is asked instead. ohsome
+ * takes a box, not an admin area, so the AEDs just past the city limits
+ * inside the city's bounding box come along.
+ */
+async function askOhsome(city: CityConfig): Promise<OverpassNode[] | null> {
+  const key = process.env.OHSOME_API_KEY?.trim();
+  if (!key) return null;
+  const { url, body } = ohsomeFeaturesRequest(OHSOME_FILTER, city.boundingBox);
+  try {
+    const response = await log.fetch(url, {
+      method: 'POST',
+      body,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: key,
+        'User-Agent': 'CityMonitor/1.0 (+https://citymonitor.app)',
+      },
+      signal: AbortSignal.timeout(OHSOME_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      log.warn(`${city.id}: ohsome answered ${response.status}, asking Overpass`);
+      return null;
+    }
+    const nodes = await parseOhsomeNodes(await response.arrayBuffer());
+    return nodes.map((n) => ({ type: 'node', ...n }));
+  } catch (err) {
+    log.warn(`${city.id}: ohsome failed (${describeError(err)}), asking Overpass`);
+    return null;
+  }
+}
+
 async function ingestCityAeds(
   city: CityConfig,
   cache: Cache,
@@ -144,7 +183,7 @@ async function ingestCityAeds(
   const cityId = city.id;
   const query = buildOverpassQuery(city.name, city.dataSources.aeds?.adminLevel ?? DEFAULT_ADMIN_LEVEL);
 
-  const elements = await askOverpass(cityId, query, wait);
+  const elements = (await askOhsome(city)) ?? await askOverpass(cityId, query, wait);
   if (!elements) {
     // Keep the stored list: the source watch flags it once it is days old
     log.warn(`${cityId}: no Overpass instance gave a usable answer, keeping the stored AEDs`);
