@@ -20,6 +20,16 @@ export interface AdminAlert {
   lastOccurredAt: string;
   seenAt: string | null;
   pushedAt: string | null;
+  /** A stale-source alert's job, which can be snoozed; null for other kinds. */
+  source: string | null;
+}
+
+/** A source quieted during a known outage. */
+export interface AdminSnooze {
+  jobName: string;
+  /** Null: until the source is fresh again. */
+  until: string | null;
+  createdAt: string;
 }
 
 export interface AdminKindSetting {
@@ -42,6 +52,7 @@ export interface AdminOverview {
   alerts: AdminAlert[];
   kinds: AdminKindSetting[];
   push: AdminPushStatus;
+  snoozes: AdminSnooze[];
 }
 
 /** A refused key (401), or the admin API being off on the server (404). */
@@ -92,5 +103,9 @@ export const adminApi = {
   markAllSeen: (key: string) => adminFetch<{ ok: boolean; marked: number }>(key, '/alerts/seen', { method: 'POST' }),
   updateKind: (key: string, kind: string, enabled: boolean, priority: PushPriority) =>
     adminFetch<{ ok: boolean }>(key, `/push-settings/${encodeURIComponent(kind)}`, { method: 'PUT', body: { enabled, priority } }),
+  snooze: (key: string, jobName: string, until: string | null) =>
+    adminFetch<{ ok: boolean }>(key, `/snoozes/${encodeURIComponent(jobName)}`, { method: 'PUT', body: { until } }),
+  unsnooze: (key: string, jobName: string) =>
+    adminFetch<{ ok: boolean }>(key, `/snoozes/${encodeURIComponent(jobName)}`, { method: 'DELETE' }),
   sendTest: (key: string) => adminFetch<{ ok: true } | { ok: false; reason: string }>(key, '/push-test', { method: 'POST' }),
 };

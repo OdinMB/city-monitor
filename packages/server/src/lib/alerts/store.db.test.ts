@@ -3,7 +3,7 @@
  * release, the repeat that reopens a seen alert, and the daily cap. Skipped
  * unless ALERTS_TEST_DATABASE_URL points at a disposable database with the
  * migrations applied (the local `city_monitor_dev` of dev-database.md works:
- * every test empties the three alert tables first).
+ * every test empties the four alert tables first).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -12,8 +12,8 @@ import postgres from 'postgres';
 import * as schema from '../../db/schema.js';
 import type { Db } from '../../db/index.js';
 import {
-  claimPush, claimPushPause, listAlerts, markAlertSeen, recordAlert, releasePush, setAlertDb, takePushSlot,
-  type AlertInput,
+  claimPush, claimPushPause, deleteSnoozes, listAlerts, markAlertSeen, readSnoozes, recordAlert, releasePush, setAlertDb,
+  takePushSlot, writeSnooze, type AlertInput,
 } from './store.js';
 
 const url = process.env.ALERTS_TEST_DATABASE_URL;
@@ -36,7 +36,27 @@ describe.skipIf(!url)('owner alert tables (Postgres)', () => {
   });
 
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE "owner_alerts", "alert_push_days", "alert_push_settings"`);
+    await db.execute(sql`TRUNCATE "owner_alerts", "alert_push_days", "alert_push_settings", "source_snoozes"`);
+  });
+
+  it('keeps one snooze per source, moves its end, and lifts several at once', async () => {
+    await writeSnooze('ingest-traffic', '2027-01-01T23:00:00.000Z');
+    await writeSnooze('ingest-traffic', null);
+    await writeSnooze('ingest-pollen', '2027-01-05T00:00:00.000Z');
+    expect((await readSnoozes()).map((s) => [s.jobName, s.until])).toEqual([
+      ['ingest-pollen', '2027-01-05T00:00:00.000Z'],
+      ['ingest-traffic', null],
+    ]);
+    expect(await deleteSnoozes(['ingest-traffic', 'ingest-pollen', 'ingest-none'])).toBe(2);
+    expect(await deleteSnoozes([])).toBe(0);
+    expect(await readSnoozes()).toEqual([]);
+  });
+
+  it('names the source of a stale alert, also under the old per-city key', async () => {
+    await recordAlert(input);
+    await recordAlert({ ...input, repeatKey: 'stale:ingest-traffic' });
+    await recordAlert({ ...input, kind: 'job_failed', repeatKey: 'job-failed:ingest-traffic' });
+    expect((await listAlerts()).map((a) => a.source).sort()).toEqual(['ingest-pollen', 'ingest-traffic', null]);
   });
 
   /** Move an alert's push marker into the past, as if it had pushed `hours` ago. */

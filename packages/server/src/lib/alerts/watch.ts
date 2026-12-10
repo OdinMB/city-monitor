@@ -12,7 +12,10 @@ import type { Db } from '../../db/index.js';
 import { newestRowAges, type FreshnessSpec } from '../../db/warm-cache.js';
 import { handKeptOverdueAlert, sourceRecoveredAlert, sourceStaleAlert, type StaleCity } from './alerts.js';
 import { notifyOwnerBundle } from './notify.js';
-import type { AlertInput } from './store.js';
+import { deleteSnoozes, readSnoozes, type AlertInput, type SourceSnooze } from './store.js';
+import { createLogger } from '../logger.js';
+
+const log = createLogger('watch-sources');
 
 /** A source is stale once its newest row is this many times its expected age… */
 export const STALE_FACTOR = 3;
@@ -43,6 +46,14 @@ export interface SourceWatchOptions {
   /** Takes every alert of one run at once, so they go out as one push. */
   notify?: (inputs: AlertInput[]) => Promise<void>;
   ages?: typeof newestRowAges;
+  snoozes?: () => Promise<SourceSnooze[]>;
+  liftSnoozes?: (jobNames: string[]) => Promise<unknown>;
+  now?: () => number;
+}
+
+/** The snoozes in force, by job; a snooze past its date is not. */
+function activeSnoozes(snoozes: SourceSnooze[], now: number): Set<string> {
+  return new Set(snoozes.filter((s) => s.until === null || Date.parse(s.until) > now).map((s) => s.jobName));
 }
 
 /**
@@ -50,7 +61,10 @@ export interface SourceWatchOptions {
  * run finds goes to the owner as one push.
  */
 export function createSourceWatch(db: Db, specs: FreshnessSpec[], options: SourceWatchOptions = {}) {
-  const { handKept = () => [], uptimeSeconds = () => process.uptime(), notify = notifyOwnerBundle, ages = newestRowAges } = options;
+  const {
+    handKept = () => [], uptimeSeconds = () => process.uptime(), notify = notifyOwnerBundle, ages = newestRowAges,
+    snoozes = readSnoozes, liftSnoozes = deleteSnoozes, now = Date.now,
+  } = options;
   /** Jobs this process last saw stale, for the recovered alert; lost on restart. */
   const staleNow = new Set<string>();
 
@@ -66,13 +80,35 @@ export function createSourceWatch(db: Db, specs: FreshnessSpec[], options: Sourc
       }
     }
 
+    // A snooze that cannot be read silences nothing: better a known outage pings than a new one stays quiet
+    let snoozed: SourceSnooze[] = [];
+    try {
+      snoozed = await snoozes();
+    } catch (err) {
+      log.warn(`snoozes unreadable (${err instanceof Error ? err.name : typeof err})`);
+    }
+    const quiet = activeSnoozes(snoozed, now());
+    // A snooze ends at its date or once its source is fresh everywhere, so the next outage pings again
+    const ended = snoozed
+      .map((s) => s.jobName)
+      .filter((j) => !quiet.has(j) || (byJob.has(j) && byJob.get(j)!.stale.length === 0));
+
     const alerts: AlertInput[] = [];
     for (const [jobName, job] of byJob) {
       if (job.stale.length > 0) {
         staleNow.add(jobName);
-        alerts.push(sourceStaleAlert({ jobName, expectedSeconds: job.expectedSeconds, cities: job.stale }));
+        if (!quiet.has(jobName)) {
+          alerts.push(sourceStaleAlert({ jobName, expectedSeconds: job.expectedSeconds, cities: job.stale }));
+        }
       } else if (staleNow.delete(jobName)) {
         alerts.push(sourceRecoveredAlert(jobName));
+      }
+    }
+    if (ended.length > 0) {
+      try {
+        await liftSnoozes(ended);
+      } catch (err) {
+        log.warn(`snoozes not lifted (${err instanceof Error ? err.name : typeof err})`);
       }
     }
     for (const list of handKept()) {

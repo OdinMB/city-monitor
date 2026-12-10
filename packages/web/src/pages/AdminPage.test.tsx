@@ -9,9 +9,10 @@ import type { AdminOverview } from '../lib/admin-api.js';
 const KEY = 'k'.repeat(40);
 
 const overview: AdminOverview = {
-  alerts: [{ id: 3, kind: 'source_stale', severity: 'warning', title: 'Stale: pollen (berlin)', message: 'Newest data is 4 days old', count: 2, firstOccurredAt: '2026-12-06T10:00:00Z', lastOccurredAt: '2026-12-08T10:00:00Z', seenAt: null, pushedAt: '2026-12-07T10:00:00Z' }],
+  alerts: [{ id: 3, kind: 'source_stale', severity: 'warning', title: 'Stale: pollen (berlin)', message: 'Newest data is 4 days old', count: 2, firstOccurredAt: '2026-12-06T10:00:00Z', lastOccurredAt: '2026-12-08T10:00:00Z', seenAt: null, pushedAt: '2026-12-07T10:00:00Z', source: 'ingest-pollen' }],
   kinds: [{ kind: 'source_stale', label: 'Data source gone stale', description: 'd', severity: 'warning', enabled: true, priority: 4, isDefault: true }],
   push: { configured: true, cap: { sent: 3, limit: 50 }, lastFailure: null },
+  snoozes: [],
 };
 
 function renderPage() {
@@ -83,6 +84,34 @@ describe('AdminPage', () => {
     await waitFor(() => {
       const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${String(url).replace(/^.*\/admin/, '')}`);
       expect(calls).toContain('POST /alerts/seen');
+    });
+  });
+
+  it('quiets a stale source until it is back, and lists and lifts quiet sources', async () => {
+    const withSnooze: AdminOverview = {
+      ...overview,
+      alerts: [
+        ...overview.alerts,
+        { ...overview.alerts[0]!, id: 4, title: 'Stale: traffic (berlin)', source: 'ingest-traffic' },
+      ],
+      snoozes: [{ jobName: 'ingest-traffic', until: null, createdAt: '2026-12-10T00:00:00Z' }],
+    };
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (String(url).endsWith('/admin/alerts') && (init.method ?? 'GET') === 'GET') return new Response(JSON.stringify(withSnooze), { status: 200 });
+      return new Response('{"ok":true}', { status: 200 });
+    });
+    localStorage.setItem('cm_admin_key', KEY);
+    renderPage();
+    expect(await screen.findByText('Quiet sources')).toBeTruthy();
+    expect(screen.getByText('quiet until it is back')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quiet this source…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quiet until it is back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Alert again' }));
+    await waitFor(() => {
+      const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${String(url).replace(/^.*\/admin/, '')} ${init.body ?? ''}`);
+      expect(calls).toContain('PUT /snoozes/ingest-pollen {"until":null}');
+      expect(calls).toContain('DELETE /snoozes/ingest-traffic ');
     });
   });
 });
