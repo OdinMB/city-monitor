@@ -179,3 +179,14 @@ export const alertPushDays = pgTable('alert_push_days', {
   lastFailureAt: timestamp('last_failure_at', { withTimezone: true }),
   lastFailure: text('last_failure'),
 });
+
+/**
+ * Sources the owner has quieted during a known outage: the source watch raises
+ * no stale alert for the job until `until` (null: until it is fresh again), and
+ * drops the row once the date passes or the job is fresh in every city.
+ */
+export const sourceSnoozes = pgTable('source_snoozes', {
+  jobName: text('job_name').primaryKey(),
+  until: timestamp('until', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});

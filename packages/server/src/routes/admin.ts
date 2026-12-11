@@ -12,7 +12,7 @@ import { Router, type RequestHandler } from 'express';
 import { createLogger } from '../lib/logger.js';
 import { isAlertKind, isPushPriority } from '../lib/alerts/kinds.js';
 import { listKindSettings, pushStatus, sendTestPush, updateKindSetting } from '../lib/alerts/push.js';
-import { listAlerts, markAlertSeen, markAllAlertsSeen } from '../lib/alerts/store.js';
+import { deleteSnoozes, listAlerts, markAlertSeen, markAllAlertsSeen, readSnoozes, writeSnooze } from '../lib/alerts/store.js';
 
 const log = createLogger('admin');
 
@@ -49,6 +49,20 @@ const requireAdmin: RequestHandler = (req, res, next) => {
   next();
 };
 
+/** A job name as the scheduler spells it ("ingest-traffic-counts"). */
+const JOB_NAME = /^[a-z][a-z0-9-]{0,63}$/;
+/** The longest snooze: a source quiet for longer should be taken out, not snoozed. */
+export const MAX_SNOOZE_DAYS = 90;
+
+/** A snooze's end: null (until the source is back) or an instant in the next 90 days. */
+function parseSnoozeUntil(value: unknown, now = Date.now()): { ok: true; until: string | null } | { ok: false } {
+  if (value === null) return { ok: true, until: null };
+  if (typeof value !== 'string') return { ok: false };
+  const t = Date.parse(value);
+  if (!Number.isFinite(t) || t <= now || t > now + MAX_SNOOZE_DAYS * 86_400_000) return { ok: false };
+  return { ok: true, until: new Date(t).toISOString() };
+}
+
 /** A route's database error as a 503, logged by type only. */
 function unavailable(res: Parameters<RequestHandler>[1], err: unknown): void {
   log.warn(`admin request failed (${err instanceof Error ? err.name : typeof err})`);
@@ -65,8 +79,8 @@ export function createAdminRouter(): Router {
 
   router.get('/admin/alerts', async (_req, res) => {
     try {
-      const [alerts, kinds, push] = await Promise.all([listAlerts(), listKindSettings(), pushStatus()]);
-      res.json({ alerts, kinds, push });
+      const [alerts, kinds, push, snoozes] = await Promise.all([listAlerts(), listKindSettings(), pushStatus(), readSnoozes()]);
+      res.json({ alerts, kinds, push, snoozes });
     } catch (err) {
       unavailable(res, err);
     }
@@ -108,6 +122,34 @@ export function createAdminRouter(): Router {
     try {
       await updateKindSetting(kind, { enabled: body.enabled, priority: body.priority });
       res.json({ ok: true });
+    } catch (err) {
+      unavailable(res, err);
+    }
+  });
+
+  router.put('/admin/snoozes/:job', async (req, res) => {
+    const { job } = req.params;
+    const until = parseSnoozeUntil((req.body ?? {}).until);
+    if (!JOB_NAME.test(job) || !until.ok) {
+      res.status(400).json({ error: `Expected a job name and { until: null | a time within ${MAX_SNOOZE_DAYS} days }` });
+      return;
+    }
+    try {
+      await writeSnooze(job, until.until);
+      res.json({ ok: true });
+    } catch (err) {
+      unavailable(res, err);
+    }
+  });
+
+  router.delete('/admin/snoozes/:job', async (req, res) => {
+    const { job } = req.params;
+    if (!JOB_NAME.test(job)) {
+      res.status(400).json({ error: 'Invalid job name' });
+      return;
+    }
+    try {
+      res.json({ ok: (await deleteSnoozes([job])) > 0 });
     } catch (err) {
       unavailable(res, err);
     }

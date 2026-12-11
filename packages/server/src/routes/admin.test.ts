@@ -9,6 +9,9 @@ const store = vi.hoisted(() => ({
   writeOverride: vi.fn(),
   readPushDay: vi.fn(),
   recordPushFailure: vi.fn(),
+  readSnoozes: vi.fn(),
+  writeSnooze: vi.fn(),
+  deleteSnoozes: vi.fn(),
 }));
 vi.mock('../lib/alerts/store.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/alerts/store.js')>()), ...store }));
 
@@ -27,6 +30,8 @@ const ROUTES: Array<{ method: string; path: string; body?: unknown }> = [
   { method: 'PUT', path: '/api/admin/push-settings/source_stale', body: { enabled: false, priority: 2 } },
   { method: 'POST', path: '/api/admin/push-test' },
   { method: 'POST', path: '/api/admin/alerts/seen' },
+  { method: 'PUT', path: '/api/admin/snoozes/ingest-traffic', body: { until: null } },
+  { method: 'DELETE', path: '/api/admin/snoozes/ingest-traffic' },
 ];
 
 describe('admin API', () => {
@@ -57,6 +62,9 @@ describe('admin API', () => {
     store.writeOverride.mockResolvedValue({ kind: 'source_stale', enabled: false, priority: 2, updatedAt: '' });
     store.readPushDay.mockResolvedValue({ sent: 3, lastFailure: { at: '2026-12-08T00:00:00Z', reason: 'HTTP 429' } });
     store.recordPushFailure.mockResolvedValue(undefined);
+    store.readSnoozes.mockResolvedValue([{ jobName: 'ingest-traffic', until: null, createdAt: '2026-12-10T00:00:00Z' }]);
+    store.writeSnooze.mockResolvedValue(undefined);
+    store.deleteSnoozes.mockResolvedValue(1);
     // Only ntfy's calls are faked; the test's own requests go through
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
       String(input).startsWith('https://ntfy.sh') ? ntfy.fetch(input, init) : realFetch(input, init));
@@ -85,6 +93,8 @@ describe('admin API', () => {
     expect(store.markAlertSeen).not.toHaveBeenCalled();
     expect(store.markAllAlertsSeen).not.toHaveBeenCalled();
     expect(store.writeOverride).not.toHaveBeenCalled();
+    expect(store.writeSnooze).not.toHaveBeenCalled();
+    expect(store.deleteSnoozes).not.toHaveBeenCalled();
     expect(ntfy.fetch).not.toHaveBeenCalled();
   });
 
@@ -107,6 +117,28 @@ describe('admin API', () => {
     expect(body.push).toEqual({ configured: true, cap: { sent: 3, limit: 50 }, lastFailure: { at: '2026-12-08T00:00:00Z', reason: 'HTTP 429' } });
     expect(body.kinds.map((k: { kind: string }) => k.kind)).toContain('server_crash');
     expect(body.alerts).toHaveLength(1);
+    expect(body.snoozes).toEqual([{ jobName: 'ingest-traffic', until: null, createdAt: '2026-12-10T00:00:00Z' }]);
+  });
+
+  it('snoozes a source until it is back or until a time within 90 days, and lifts it', async () => {
+    expect((await call(ROUTES[5]!, KEY)).status).toBe(200);
+    expect(store.writeSnooze).toHaveBeenLastCalledWith('ingest-traffic', null);
+
+    const inAWeek = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    expect((await call({ ...ROUTES[5]!, body: { until: inAWeek } }, KEY)).status).toBe(200);
+    expect(store.writeSnooze).toHaveBeenLastCalledWith('ingest-traffic', inAWeek);
+
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const tooFar = new Date(Date.now() + 91 * 86_400_000).toISOString();
+    for (const until of [past, tooFar, 'tomorrow', undefined]) {
+      expect((await call({ ...ROUTES[5]!, body: { until } }, KEY)).status, String(until)).toBe(400);
+    }
+    expect((await call({ ...ROUTES[5]!, path: '/api/admin/snoozes/Bad%20Job' }, KEY)).status).toBe(400);
+    expect(store.writeSnooze).toHaveBeenCalledTimes(2);
+
+    const res = await call(ROUTES[6]!, KEY);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(store.deleteSnoozes).toHaveBeenCalledWith(['ingest-traffic']);
   });
 
   it('marks every unseen alert seen at once and says how many', async () => {

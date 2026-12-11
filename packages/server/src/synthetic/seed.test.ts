@@ -99,7 +99,7 @@ describe('wipeDatabase', () => {
     expect(executed).toHaveLength(1);
     const { sql } = new PgDialect().sqlToQuery(executed[0]!);
     expect(APP_TABLES.map((t) => getTableName(t)).sort())
-      .toEqual(['ai_summaries', 'alert_push_days', 'alert_push_settings', 'events', 'geocode_lookups', 'news_items', 'owner_alerts', 'safety_reports', 'snapshots']);
+      .toEqual(['ai_summaries', 'alert_push_days', 'alert_push_settings', 'events', 'geocode_lookups', 'news_items', 'owner_alerts', 'safety_reports', 'snapshots', 'source_snoozes']);
     expect(sql).toMatch(/^TRUNCATE TABLE .* RESTART IDENTITY$/);
     for (const table of APP_TABLES) expect(sql).toContain(`"${getTableName(table)}"`);
     expect(sql).not.toContain('drizzle');

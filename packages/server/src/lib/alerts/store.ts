@@ -1,7 +1,8 @@
 /**
  * The owner-alert tables (.context/owner-alerts.md): the alerts themselves
  * (`owner_alerts`), the owner's per-kind push overrides
- * (`alert_push_settings`) and the pushes per UTC day (`alert_push_days`).
+ * (`alert_push_settings`), the pushes per UTC day (`alert_push_days`) and
+ * the sources quieted during a known outage (`source_snoozes`).
  *
  * The database handle is registered once by the app (`setAlertDb`), so the
  * crash handler can reach it without the app. Every function here throws on a
@@ -120,12 +121,20 @@ export interface StoredAlert {
   lastOccurredAt: string;
   seenAt: string | null;
   pushedAt: string | null;
+  /** A stale-source alert's job ("ingest-traffic"), which the owner can snooze; null for other kinds. */
+  source: string | null;
+}
+
+/** The job of a stale-source repeat key: `stale:<job>`, or `stale:<job>:<city>` before 2026-12-09. */
+export function sourceOfRepeatKey(repeatKey: string): string | null {
+  const [prefix, job] = repeatKey.split(':');
+  return prefix === 'stale' && job ? job : null;
 }
 
 /** The newest alerts, unseen first, then by last occurrence. */
 export async function listAlerts(limit = 100): Promise<StoredAlert[]> {
   const rows = await query<Record<string, unknown>>(sql`
-    SELECT "id", "kind", "severity", "title", "message", "count",
+    SELECT "id", "kind", "repeat_key", "severity", "title", "message", "count",
            "first_occurred_at", "last_occurred_at", "seen_at", "pushed_at"
     FROM "owner_alerts"
     ORDER BY ("seen_at" IS NULL) DESC, "last_occurred_at" DESC
@@ -142,6 +151,7 @@ export async function listAlerts(limit = 100): Promise<StoredAlert[]> {
     lastOccurredAt: iso(r.last_occurred_at)!,
     seenAt: iso(r.seen_at),
     pushedAt: iso(r.pushed_at),
+    source: sourceOfRepeatKey(String(r.repeat_key)),
   }));
 }
 
@@ -253,4 +263,41 @@ export async function readPushDay(day: string): Promise<PushDay> {
     sent: Number(today[0]?.sent ?? 0),
     lastFailure: f ? { at: new Date(f.last_failure_at).toISOString(), reason: f.last_failure ?? 'unknown' } : null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Snoozed sources (known outages)
+// ---------------------------------------------------------------------------
+
+export interface SourceSnooze {
+  jobName: string;
+  /** Null: until the source is fresh again. */
+  until: string | null;
+  createdAt: string;
+}
+
+export async function readSnoozes(): Promise<SourceSnooze[]> {
+  const rows = await query<{ job_name: string; until: string | Date | null; created_at: string | Date }>(sql`
+    SELECT "job_name", "until", "created_at" FROM "source_snoozes" ORDER BY "job_name"`);
+  return rows.map((r) => ({
+    jobName: r.job_name,
+    until: r.until == null ? null : new Date(r.until).toISOString(),
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
+}
+
+/** Snooze a job's stale alerts, or move the end of an existing snooze. */
+export async function writeSnooze(jobName: string, until: string | null): Promise<void> {
+  await query(sql`
+    INSERT INTO "source_snoozes" ("job_name", "until") VALUES (${jobName}, ${until}::timestamptz)
+    ON CONFLICT ("job_name") DO UPDATE SET "until" = EXCLUDED."until"`);
+}
+
+/** Lift snoozes; returns how many there were. */
+export async function deleteSnoozes(jobNames: readonly string[]): Promise<number> {
+  if (jobNames.length === 0) return 0;
+  const rows = await query(sql`
+    DELETE FROM "source_snoozes" WHERE "job_name" IN (${sql.join(jobNames.map((j) => sql`${j}`), sql`, `)})
+    RETURNING "job_name"`);
+  return rows.length;
 }

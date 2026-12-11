@@ -1,6 +1,6 @@
 /**
  * The owner's admin page at /admin (.context/owner-alerts.md, "Admin page"):
- * the alerts with mark-seen, how each alert kind pushes to the owner's phone
+ * the alerts with mark-seen, the sources quieted during a known outage, how each alert kind pushes to the owner's phone
  * and desktop through ntfy, today's push count, the last failed push and a
  * test push. Not linked from anywhere and not indexed; the server refuses
  * every call without the admin key, which is asked for once and kept in this
@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageShell } from '../components/layout/PageShell.js';
 import {
   AdminAuthError, adminApi, loadAdminKey, saveAdminKey,
-  type AdminAlert, type AdminKindSetting, type AdminPushStatus, type AlertSeverity, type PushPriority,
+  type AdminAlert, type AdminKindSetting, type AdminPushStatus, type AdminSnooze, type AlertSeverity, type PushPriority,
 } from '../lib/admin-api.js';
 
 const PRIORITIES: Array<{ value: PushPriority; label: string }> = [
@@ -161,7 +161,92 @@ function MarkAllSeen({ adminKey }: { adminKey: string }) {
   );
 }
 
-function AlertRow({ alert, adminKey }: { alert: AdminAlert; adminKey: string }) {
+/** "traffic" for "ingest-traffic", as the alert titles name a source. */
+function sourceLabel(jobName: string): string {
+  return jobName.replace(/^ingest-/, '');
+}
+
+function snoozeEnd(snooze: AdminSnooze): string {
+  return snooze.until ? `until ${when(snooze.until)}` : 'until it is back';
+}
+
+/** A date input's day as local midnight: "quiet until 2 Jan" means 2 Jan, 00:00 here. */
+function localMidnight(day: string): string {
+  return new Date(`${day}T00:00`).toISOString();
+}
+
+function dayInput(offsetDays: number): string {
+  const d = new Date(Date.now() + offsetDays * 86_400_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** The server's longest snooze, in days. */
+const MAX_SNOOZE_DAYS = 90;
+
+function SnoozeForm({ jobName, adminKey }: { jobName: string; adminKey: string }) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [day, setDay] = useState(() => dayInput(7));
+  const save = useMutation({
+    mutationFn: (until: string | null) => adminApi.snooze(adminKey, jobName, until),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin-overview'] }),
+  });
+  if (!open) {
+    return <button type="button" className="underline" onClick={() => setOpen(true)}>Quiet this source…</button>;
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <label className="inline-flex items-center gap-1">
+        until
+        <input
+          type="date"
+          value={day}
+          min={dayInput(1)}
+          max={dayInput(MAX_SNOOZE_DAYS - 1)}
+          onChange={(e) => setDay(e.target.value)}
+          aria-label={`Quiet ${sourceLabel(jobName)} until`}
+          className="rounded border border-gray-300 dark:border-gray-700 bg-transparent px-1 py-0.5"
+        />
+      </label>
+      <button type="button" className="underline disabled:opacity-50" disabled={!day || save.isPending} onClick={() => save.mutate(localMidnight(day))}>
+        Quiet until then
+      </button>
+      <button type="button" className="underline disabled:opacity-50" disabled={save.isPending} onClick={() => save.mutate(null)}>
+        Quiet until it is back
+      </button>
+      {save.isError && <span role="alert" className="text-red-600 dark:text-red-400">Could not save.</span>}
+    </span>
+  );
+}
+
+function QuietSources({ snoozes, adminKey }: { snoozes: AdminSnooze[]; adminKey: string }) {
+  const queryClient = useQueryClient();
+  const lift = useMutation({
+    mutationFn: (jobName: string) => adminApi.unsnooze(adminKey, jobName),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin-overview'] }),
+  });
+  return (
+    <section aria-labelledby="quiet-heading" className={`${CARD} p-4 mb-4`}>
+      <h3 id="quiet-heading" className="text-sm font-semibold">Quiet sources</h3>
+      <p className="mt-1 text-xs text-muted">
+        These raise no stale alert during a known outage. Each ends at its date or as soon as the source is fresh again, so the next outage alerts as usual.
+      </p>
+      <ul className="mt-2 space-y-1 text-sm">
+        {snoozes.map((s) => (
+          <li key={s.jobName} className="flex flex-wrap items-center gap-3">
+            <span><span className="font-medium">{sourceLabel(s.jobName)}</span> <span className="text-muted">{snoozeEnd(s)}</span></span>
+            <button type="button" className="text-xs underline disabled:opacity-50" disabled={lift.isPending} onClick={() => lift.mutate(s.jobName)}>
+              Alert again
+            </button>
+          </li>
+        ))}
+      </ul>
+      {lift.isError && <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">Could not lift it.</p>}
+    </section>
+  );
+}
+
+function AlertRow({ alert, adminKey, snooze }: { alert: AdminAlert; adminKey: string; snooze: AdminSnooze | undefined }) {
   const queryClient = useQueryClient();
   const seen = useMutation({
     mutationFn: () => adminApi.markSeen(adminKey, alert.id),
@@ -185,6 +270,9 @@ function AlertRow({ alert, adminKey }: { alert: AdminAlert; adminKey: string }) 
           <button type="button" className="underline disabled:opacity-50" disabled={seen.isPending} onClick={() => seen.mutate()}>
             Mark seen
           </button>
+        )}
+        {alert.kind === 'source_stale' && alert.source && (
+          snooze ? <span>quiet {snoozeEnd(snooze)}</span> : <SnoozeForm jobName={alert.source} adminKey={adminKey} />
         )}
       </div>
     </li>
@@ -274,12 +362,15 @@ export function AdminPage() {
               <p className="text-xs text-muted mb-2">
                 A problem that keeps happening pushes again once a day while it is unseen; after you mark it seen, the next occurrence pushes at once.
               </p>
+              {overview.data.snoozes.length > 0 && <QuietSources snoozes={overview.data.snoozes} adminKey={adminKey} />}
               {unseen > 0 && <div className="mb-2"><MarkAllSeen adminKey={adminKey} /></div>}
               {overview.data.alerts.length === 0 ? (
                 <p className="text-sm text-muted">No alerts.</p>
               ) : (
                 <ul className={`${CARD} divide-y divide-gray-100 dark:divide-gray-800`}>
-                  {overview.data.alerts.map((a) => <AlertRow key={a.id} alert={a} adminKey={adminKey} />)}
+                  {overview.data.alerts.map((a) => (
+                    <AlertRow key={a.id} alert={a} adminKey={adminKey} snooze={overview.data.snoozes.find((s) => s.jobName === a.source)} />
+                  ))}
                 </ul>
               )}
             </section>
