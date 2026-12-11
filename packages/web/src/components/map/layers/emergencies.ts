@@ -113,7 +113,7 @@ export function hospitalPopupHtml(props: Record<string, unknown>, coords: [numbe
   const beds = Number(props.beds);
   // The G-BA's linking rules: name the source and open the Atlas in a new window
   const source = props.source === 'klinik-atlas'
-    ? `<a href="${KLINIK_ATLAS_URL}" target="_blank" rel="noopener" style="color:inherit">${t('mapPopup.hospital.sourceAtlas')}</a>${props.atlasDate ? ` · ${escapeHtml(String(props.atlasDate))}` : ''}`
+    ? `<a href="${KLINIK_ATLAS_URL}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${t('mapPopup.hospital.sourceAtlas')}</a>${props.atlasDate ? ` · ${escapeHtml(String(props.atlasDate))}` : ''}`
     : t('mapPopup.hospital.sourceHamburg');
   return `<div style="font-size:13px;max-width:280px">
       <div style="font-weight:600;margin-bottom:4px">${sourceText(props.name)}</div>
