@@ -3,8 +3,9 @@
  * Draws crisp SVG-based icons onto ImageData via Path2D (synchronous).
  */
 
-import { TrainFront, Newspaper, ShieldAlert, Pill, HeartPulse, Construction, Waves, Landmark, Building2, Building, MapPin, Palette, Trophy, TrendingUp, Siren } from 'lucide';
+import { TrainFront, Newspaper, ShieldAlert, Pill, HeartPulse, Hospital, Construction, Waves, Landmark, Building2, Building, MapPin, Palette, Trophy, TrendingUp, Siren } from 'lucide';
 import type * as maplibregl from 'maplibre-gl';
+import { HOSPITAL_TIER_COLORS } from './hospitals.js';
 
 export type IconNode = [tag: string, attrs: Record<string, string | number>][];
 
@@ -430,6 +431,13 @@ export function registerAllMapIcons(map: maplibregl.Map, isDark: boolean) {
   const aedId = 'aed-icon';
   if (map.hasImage(aedId)) map.removeImage(aedId);
   map.addImage(aedId, createMapIcon(HeartPulse as IconNode, '#ef4444', stroke));
+
+  // Hospital: Hospital × emergency-tier colors
+  for (const [tier, color] of Object.entries(HOSPITAL_TIER_COLORS)) {
+    const id = `hospital-icon-${tier}`;
+    if (map.hasImage(id)) map.removeImage(id);
+    map.addImage(id, createMapIcon(Hospital as IconNode, color, stroke));
+  }
 
   // Construction: Construction × 3 subtype colors
   for (const [subtype, color] of Object.entries(CONSTRUCTION_SUBTYPE_COLORS)) {

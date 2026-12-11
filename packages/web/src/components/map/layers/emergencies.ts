@@ -92,10 +92,6 @@ export function aedPopupHtml(props: Record<string, unknown>, coords: [number, nu
 
 const KLINIK_ATLAS_URL = 'https://bundes-klinik-atlas.de/';
 
-const HOSPITAL_TIER_RADIUS: Record<HospitalTier, number> = {
-  comprehensive: 9, extended: 8, basic: 7, emergency: 7, limited: 6, specialised: 5, none: 5,
-};
-
 /**
  * Popup markup for a hospital, from its feature properties: name and address
  * from the source (German, `sourceText`), the tier and units in the current UI
@@ -147,30 +143,34 @@ function hospitalsToGeoJSON(hospitals: Hospital[], atlasDate: string | null): Ge
   };
 }
 
-/** Hospitals as circles coloured and sized by emergency tier. */
-export function updateHospitalMarkers(map: maplibregl.Map, hospitals: Hospital[], atlasDate: string | null, isDark: boolean) {
-  for (const id of ['hospital-markers-circle']) {
+/**
+ * Hospitals as the same pins as pharmacies and AEDs: a hospital icon coloured
+ * by emergency tier (`hospital-icon-<tier>`, map-icons.ts), higher tiers on top.
+ */
+export function updateHospitalMarkers(map: maplibregl.Map, hospitals: Hospital[], atlasDate: string | null, _isDark: boolean) {
+  for (const id of ['hospital-marker-icon']) {
     if (map.getLayer(id)) map.removeLayer(id);
   }
   if (map.getSource('hospital-markers')) map.removeSource('hospital-markers');
   if (hospitals.length === 0) return;
 
   map.addSource('hospital-markers', { type: 'geojson', data: hospitalsToGeoJSON(hospitals, atlasDate) });
-  const byTier = <T,>(values: Record<HospitalTier, T>) =>
-    ['match', ['get', 'tier'], ...HOSPITAL_TIERS.flatMap((tier) => [tier, values[tier]]), values.none] as unknown as maplibregl.ExpressionSpecification;
+  // A higher sort key is drawn later, so the first tier in HOSPITAL_TIERS ends up on top
+  const tierRank = ['match', ['get', 'tier'], ...HOSPITAL_TIERS.flatMap((tier, i) => [tier, HOSPITAL_TIERS.length - i]), 0] as unknown as maplibregl.ExpressionSpecification;
   map.addLayer({
-    id: 'hospital-markers-circle',
-    type: 'circle',
+    id: 'hospital-marker-icon',
+    type: 'symbol',
     source: 'hospital-markers',
-    paint: {
-      'circle-color': byTier(HOSPITAL_TIER_COLORS),
-      'circle-radius': byTier(HOSPITAL_TIER_RADIUS),
-      'circle-stroke-width': 2,
-      'circle-stroke-color': isDark ? '#111827' : '#ffffff',
+    layout: {
+      'icon-image': ['concat', 'hospital-icon-', ['get', 'tier']],
+      'icon-size': 0.85,
+      'icon-allow-overlap': true,
+      'icon-anchor': 'center',
+      'symbol-sort-key': tierRank,
     },
   });
 
-  registerPopupHandlers(map, 'hospital-markers-circle', (e) => {
+  registerPopupHandlers(map, 'hospital-marker-icon', (e) => {
     if (!e.features?.length) return null;
     const coords = (e.features[0].geometry as GeoJSON.Point).coordinates.slice() as [number, number];
     return { html: hospitalPopupHtml(e.features[0].properties!, coords), lngLat: coords };
