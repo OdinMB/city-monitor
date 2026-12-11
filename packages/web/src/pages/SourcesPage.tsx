@@ -124,7 +124,7 @@ const SHARED_SOURCES: SourceGroup[] = [
         // Credited wherever the config names it; the page cannot see the server's KLINIK_ATLAS opt-out
         name: 'Bundes-Klinik-Atlas (G-BA)',
         url: 'https://bundes-klinik-atlas.de/open-data/',
-        description: 'Hospital sites with their emergency tier under the G-BA\'s emergency-care rules (basic, extended, comprehensive), children\'s emergency care, stroke and chest-pain units, from the Bundes-Klinik-Atlas open-data export, for the emergencies map layer. Source: Gemeinsamer Bundesausschuss (G-BA), Bundes-Klinik-Atlas. The export states no licence or reuse terms.',
+        description: 'Hospital sites with their emergency tier under the G-BA\'s emergency-care rules (basic, extended, comprehensive), children\'s emergency care, stroke and chest-pain units, from the Bundes-Klinik-Atlas open-data export, for the emergencies map layer. Source: Gemeinsamer Bundesausschuss (G-BA), Bundes-Klinik-Atlas. The G-BA publishes these data openly and free of charge under § 135d (1) SGB V; we show only facts (location, address, beds, website and emergency care), with the export date in each popup.',
         requires: 'hospitals',
         cities: ['berlin', 'hamburg', 'koeln', 'muenchen'],
       },

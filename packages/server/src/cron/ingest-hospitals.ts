@@ -2,7 +2,7 @@
  * Hospitals for the emergencies map layer, by emergency tier, from each city's
  * `dataSources.hospitals`: Hamburg's hospital WFS (dl-de/by-2.0), and the
  * Bundes-Klinik-Atlas export (G-BA) for all four cities, which the owner can
- * turn off with KLINIK_ATLAS=false (the G-BA states no reuse terms). Both
+ * turn off with KLINIK_ATLAS=false (no licence; used as facts only, see .context/hospitals.md). Both
  * change a few times a year, so the job runs weekly. See .context/hospitals.md.
  */
 import type { CityConfig, Hospital, HospitalData, HospitalSource } from '@city-monitor/shared';
