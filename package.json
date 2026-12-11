@@ -25,8 +25,9 @@
       "fflate": "^0.7.5"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.1"
-    }
+      "minimatch": "^11.0.10"
+    },
+    "unzipper": "^0.12.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.3",
