@@ -4,7 +4,7 @@ A `hospitals` sub-layer of the emergencies map layer, next to pharmacies and def
 
 | Source | Cities | Licence | State |
 |---|---|---|---|
-| Bundes-Klinik-Atlas open-data export (G-BA) | all four (`places: ['Berlin']`, `['Hamburg']`, `['Köln']`, `['München']`) | **Reuse terms not stated** on the page or in the export; the owner is asking the G-BA (open request) | Live, **on by default**; `KLINIK_ATLAS=false` hides it |
+| Bundes-Klinik-Atlas open-data export (G-BA) | all four (`places: ['Berlin']`, `['Hamburg']`, `['Köln']`, `['München']`) | **No licence.** Published under § 135d (1) SGB V; the G-BA allows any use the UrhG permits and left the judgement to us. Used as facts only, under the conditions in [the reuse decision](#reuse-decision-2026-12-11) | Live, **on by default**; `KLINIK_ATLAS=false` hides it |
 | Hamburg hospital WFS (`HH_WFS_Krankenhaeuser`, Behörde für Gesundheit und Verbraucherschutz) | Hamburg | dl-de/by-2.0 (GetCapabilities `Fees`) | Live |
 
 With `KLINIK_ATLAS=false` only Hamburg shows the sub-layer (its WFS records alone); in Berlin, Köln and München it is hidden because the API serves no hospitals for them.
@@ -44,18 +44,28 @@ The job stores every source's records unmerged; the route merges at request time
 
 ## Frontend
 
-- Markers: circle layer `hospital-markers-circle` in `components/map/layers/emergencies.ts`, colour by tier (`HOSPITAL_TIER_COLORS` in `lib/hospitals.ts`), radius larger for higher tiers. Popup builder `hospitalPopupHtml` (tested in `emergencies.test.ts`).
+- Markers: circle layer `hospital-markers-circle` in `components/map/layers/emergencies.ts`, colour by tier (`HOSPITAL_TIER_COLORS` in `lib/hospitals.ts`), radius larger for higher tiers. Popup builder `hospitalPopupHtml` (tested in `emergencies.test.ts`); an Atlas site's source line links to `bundes-klinik-atlas.de` in a new window (the G-BA's linking rules).
 - Sidebar: `EMERGENCY_SUB_META.hospitals` (lucide `Hospital`), and `HospitalLegend` under it with only the tiers the city's hospitals have.
 - i18n: `sidebar.emergencies.hospitals`, `sidebar.hospitalLegend`, `mapPopup.hospital.*` in all four bundles.
 
 ## Sources page credits
 
 - "Krankenhäuser Hamburg (Geodienste)": Hamburg only, dl-de/by-2-0.
-- "Bundes-Klinik-Atlas (G-BA)": `requires: 'hospitals'`, all four cities, linked to the open-data page. Its text names the source ("Source: Gemeinsamer Bundesausschuss (G-BA), Bundes-Klinik-Atlas") and says the export states no licence or reuse terms; it claims no licence. The page cannot see the server's opt-out, so the credit shows by config even with `KLINIK_ATLAS=false` (the same as Geofox and DB FaSta). Once the G-BA states its terms, add the licence or required wording to it.
+- "Bundes-Klinik-Atlas (G-BA)": `requires: 'hospitals'`, all four cities, linked to the open-data page. Its text names the source ("Source: Gemeinsamer Bundesausschuss (G-BA), Bundes-Klinik-Atlas"), says the G-BA publishes the data under § 135d (1) SGB V and that we show only facts; it claims no licence. The page cannot see the server's opt-out, so the credit shows by config even with `KLINIK_ATLAS=false` (the same as Geofox and DB FaSta).
 
 ## The Klinik-Atlas opt-out
 
 - On by default. `KLINIK_ATLAS=false` on the Render API service (declared in `render.yaml` with `sync: false` and no value) hides it: the job skips the export and the route drops stored Atlas records, effective on the restart that a dashboard change causes. The pattern is described once in [deployment.md](deployment.md#source-opt-outs).
-- Open request (emailed to info@g-ba.de on 2026-11-03, no answer yet): the owner is asking the G-BA (Bundes-Klinik-Atlas open data) whether the export may be reused in a public AGPL dashboard, and with what attribution. The owner keeps `KLINIK_ATLAS=false` set until the G-BA agrees. No licence is claimed until then.
-- Once the G-BA answers: if yes, unset `KLINIK_ATLAS` and put their terms into the Sources-page credit; if no, keep it `false` and remove the provider (Berlin's own hospital WFS is the fallback, see new-data-sources.md).
 - After switching it on, trigger or wait for `ingest-hospitals` (Monday 05:45; every start runs a job whose data is stale) and check its log line per city ("N hospitals, M in emergency care (klinik-atlas)").
+- The switch stays even though the owner now uses the Atlas: set it to `false` the same day the G-BA or IQTIG objects.
+
+## Reuse decision (2026-12-11)
+
+The export carries no licence. The owner asked the G-BA twice (2026-11-03, and 2026-11-11 with the exact use described below). Both answers quote the Atlas imprint: content is protected and copying needs consent, citing and linking are welcome. The second adds that § 135d (1) SGB V requires the data to be public and free of charge, that any use the UrhG permits is allowed, and that judging it is ours; it neither consents nor objects to the use described. The emails are kept in the `-pm` repository (`references/engineering/klinik-atlas-reuse-terms.md`).
+
+The owner decided to use the export on that basis (single facts are not works under § 2 UrhG; the database right protects collecting and checking, not creating the tiers; the data are published by statute as open data), accepting a small risk of a request to stop. The conditions, which a change here must keep:
+
+- Facts only: name, address, coordinates, beds, website, emergency tier and units. No texts, quality-report content, images or logos from the Atlas.
+- Source line with export date in every popup, linked to the Atlas in a new window, and the Sources-page credit. No licence is claimed.
+- Per-city map data only: no national dump or bulk download, and no real Atlas records committed to this repository (fixtures stay made up).
+- No rankings or ratings derived from the data.

@@ -28,7 +28,15 @@ describe('hospitalPopupHtml', () => {
     expect(text).toContain(`${i18n.t('mapPopup.hospital.sourceAtlas')} · 2026-10-27`);
     const hrefs = [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(hrefs[0]).toBe('https://example.org/klinik');
-    expect(hrefs).toHaveLength(2);
+    expect(hrefs).toHaveLength(3);
+  });
+
+  it('links the Klinik-Atlas source line to the Atlas in a new window, as the G-BA\'s linking rules ask', () => {
+    const el = parse(hospitalPopupHtml(ATLAS, [10.02, 53.65]));
+    const link = [...el.querySelectorAll('a')].find((a) => a.textContent === i18n.t('mapPopup.hospital.sourceAtlas'));
+    expect(link?.getAttribute('href')).toBe('https://bundes-klinik-atlas.de/');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener');
   });
 
   it('leaves out a website that is not a web address, beds it does not know and names the Hamburg list', () => {

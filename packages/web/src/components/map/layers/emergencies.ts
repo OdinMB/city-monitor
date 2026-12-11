@@ -90,6 +90,8 @@ export function aedPopupHtml(props: Record<string, unknown>, coords: [number, nu
     </div>`;
 }
 
+const KLINIK_ATLAS_URL = 'https://bundes-klinik-atlas.de/';
+
 const HOSPITAL_TIER_RADIUS: Record<HospitalTier, number> = {
   comprehensive: 9, extended: 8, basic: 7, emergency: 7, limited: 6, specialised: 5, none: 5,
 };
@@ -109,8 +111,9 @@ export function hospitalPopupHtml(props: Record<string, unknown>, coords: [numbe
     .join('');
   const url = typeof props.url === 'string' && /^https?:\/\//i.test(props.url) ? safeUrl(props.url) ?? '' : '';
   const beds = Number(props.beds);
+  // The G-BA's linking rules: name the source and open the Atlas in a new window
   const source = props.source === 'klinik-atlas'
-    ? `${t('mapPopup.hospital.sourceAtlas')}${props.atlasDate ? ` · ${escapeHtml(String(props.atlasDate))}` : ''}`
+    ? `<a href="${KLINIK_ATLAS_URL}" target="_blank" rel="noopener" style="color:inherit">${t('mapPopup.hospital.sourceAtlas')}</a>${props.atlasDate ? ` · ${escapeHtml(String(props.atlasDate))}` : ''}`
     : t('mapPopup.hospital.sourceHamburg');
   return `<div style="font-size:13px;max-width:280px">
       <div style="font-weight:600;margin-bottom:4px">${sourceText(props.name)}</div>

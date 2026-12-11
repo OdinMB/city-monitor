@@ -86,7 +86,7 @@ export const muenchen: CityConfig = {
     // virtual stations, ~630 of them inside the bounding box, which the job keeps
     // Lifts and escalators at DB stations (FaSta, CC BY 4.0); fetched only with DB_API_CLIENT_ID and DB_API_KEY
     stationLifts: { provider: 'db-fasta' },
-    // Hospitals by G-BA emergency tier; on unless KLINIK_ATLAS=false (reuse terms not stated)
+    // Hospitals by G-BA emergency tier; on unless KLINIK_ATLAS=false (no licence: facts only, see .context/hospitals.md)
     hospitals: [{ provider: 'klinik-atlas', places: ['München'] }],
     bikeSharing: { provider: 'gbfs', url: 'https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_ml/gbfs.json', system: 'MyRadl', operator: 'nextbike' },
     // Unfallatlas (dl-de/by-2.0): the kreisfreie Stadt, ~5,300 injury accidents in 2025
