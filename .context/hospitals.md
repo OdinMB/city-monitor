@@ -44,7 +44,7 @@ The job stores every source's records unmerged; the route merges at request time
 
 ## Frontend
 
-- Markers: circle layer `hospital-markers-circle` in `components/map/layers/emergencies.ts`, colour by tier (`HOSPITAL_TIER_COLORS` in `lib/hospitals.ts`), radius larger for higher tiers. Popup builder `hospitalPopupHtml` (tested in `emergencies.test.ts`); an Atlas site's source line links to `bundes-klinik-atlas.de` in a new window (the G-BA's linking rules).
+- Markers: symbol layer `hospital-marker-icon` in `components/map/layers/emergencies.ts`, the same pin as pharmacies and AEDs: lucide `Hospital` in the tier's colour (`HOSPITAL_TIER_COLORS` in `lib/hospitals.ts`), one image per tier (`hospital-icon-<tier>`, registered in `lib/map-icons.ts`), higher tiers drawn on top through `symbol-sort-key`. Popup builder `hospitalPopupHtml` (tested in `emergencies.test.ts`); an Atlas site's source line links to `bundes-klinik-atlas.de` in a new window (the G-BA's linking rules).
 - Sidebar: `EMERGENCY_SUB_META.hospitals` (lucide `Hospital`), and `HospitalLegend` under it with only the tiers the city's hospitals have.
 - i18n: `sidebar.emergencies.hospitals`, `sidebar.hospitalLegend`, `mapPopup.hospital.*` in all four bundles.
 
