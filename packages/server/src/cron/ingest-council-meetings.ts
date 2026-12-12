@@ -1,4 +1,4 @@
-import type { CouncilMeeting } from '@city-monitor/shared';
+import type { CityDataSources, CouncilMeeting } from '@city-monitor/shared';
 import type { Cache } from '../lib/cache.js';
 import type { Db } from '../db/index.js';
 import { saveCouncilMeetings } from '../db/writes.js';
@@ -37,6 +37,7 @@ interface OparlMeeting {
   location?: { description?: string; streetAddress?: string; room?: string };
   agendaItem?: Array<{ number?: string; name?: string; public?: boolean }>;
   web?: string | null;
+  created?: string;
 }
 
 interface OparlResponse {
@@ -62,6 +63,13 @@ export interface OparlTarget {
   webUrlPrefix?: string;
   /** Pages to read at most. Default 10. */
   maxPages?: number;
+  /**
+   * For a list sorted by creation (SOMACOS): how far ahead meetings are
+   * planned at most. A page of past meetings does not end the walk while it
+   * holds a meeting created within this span, since older entries may still
+   * be ahead (a council's year of sessions is entered a year or more early).
+   */
+  plannedAheadMs?: number;
 }
 
 export function extractCommittee(name: string): string {
@@ -78,24 +86,27 @@ export function buildLocation(loc: OparlMeeting['location']): string | undefined
 }
 
 /**
- * The meetings of one OParl page that fall in the window, and whether any of
- * the page's meetings lies ahead at all. Both servers list meetings newest
- * first (ALLRIS by date, SOMACOS by creation), so a page with nothing ahead
- * ends the walk.
+ * The meetings of one OParl page that fall in the window, whether any of the
+ * page's meetings lies ahead at all, and when its newest entry was created.
+ * ALLRIS lists meetings newest date first, so a page with nothing ahead ends
+ * the walk; SOMACOS lists them by creation, so its walk also looks at `created`.
  */
 export function parseOparlMeetings(
   data: OparlMeeting[],
   target: OparlTarget,
   now: number,
   windowMs: number,
-): { meetings: CouncilMeeting[]; anyInFuture: boolean } {
+): { meetings: CouncilMeeting[]; anyInFuture: boolean; newestCreated: number } {
   const meetings: CouncilMeeting[] = [];
   let anyInFuture = false;
+  let newestCreated = Number.NEGATIVE_INFINITY;
   const districtPattern = target.districtBody
     ? new RegExp(`\\b${target.districtBody}\\s+(.+?)\\s*$`, 'i')
     : null;
 
   for (const m of data) {
+    const created = m.created ? new Date(m.created).getTime() : NaN;
+    if (!Number.isNaN(created)) newestCreated = Math.max(newestCreated, created);
     if (!m.start) continue;
 
     const t = new Date(m.start).getTime();
@@ -106,6 +117,9 @@ export function parseOparlMeetings(
     if (m.cancelled === true) continue;
     // Skip nichtöffentlich (non-public) sessions
     if (m.name && /nichtöffentlich/i.test(m.name)) continue;
+    // Köln's written-report rounds ("Berichtswesen", "Berichtssitzung") are dated
+    // midnight and nobody meets; they are not meetings
+    if (m.name && /^Bericht(swesen|ssitzung)\b/i.test(m.name.trim())) continue;
 
     const district = target.district ?? (districtPattern ? m.name?.match(districtPattern)?.[1] : undefined);
     // SOMACOS gives an unknown end as midnight of the meeting day
@@ -130,7 +144,7 @@ export function parseOparlMeetings(
     });
   }
 
-  return { meetings, anyInFuture };
+  return { meetings, anyInFuture, newestCreated };
 }
 
 export async function fetchOparlMeetings(
@@ -149,8 +163,11 @@ export async function fetchOparlMeetings(
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
 
+    // A failed first page means the source did not answer; a failed later page
+    // leaves what the earlier pages gave
     if (!res.ok) {
-      log.warn(`${target.label} OParl returned ${res.status}`);
+      if (pages === 1) throw new Error(`${target.label} OParl returned ${res.status}`);
+      log.warn(`${target.label} OParl returned ${res.status} on page ${pages}`);
       break;
     }
 
@@ -158,7 +175,8 @@ export async function fetchOparlMeetings(
     try {
       json = await res.json() as OparlResponse;
     } catch {
-      log.warn(`${target.label} OParl returned invalid JSON`);
+      if (pages === 1) throw new Error(`${target.label} OParl returned invalid JSON`);
+      log.warn(`${target.label} OParl returned invalid JSON on page ${pages}`);
       break;
     }
 
@@ -167,8 +185,11 @@ export async function fetchOparlMeetings(
     const page = parseOparlMeetings(json.data, target, now, windowMs);
     meetings.push(...page.meetings);
 
-    // If no meetings are in the future, remaining pages are even older
-    if (!page.anyInFuture) break;
+    // Remaining pages are older: by date (ALLRIS), or by creation (SOMACOS),
+    // where a page of past meetings may still be followed by ones planned long ago
+    const mayHoldPlanned = target.plannedAheadMs !== undefined
+      && page.newestCreated > now - target.plannedAheadMs;
+    if (!page.anyInFuture && !mayHoldPlanned) break;
 
     url = json.links?.next;
   }
@@ -274,28 +295,13 @@ export function parseMuenchenRisFeed(xml: string, now: number, windowMs: number)
   return meetings;
 }
 
-async function fetchMuenchenRis(
-  urls: string[],
-  now: number,
-  windowMs: number,
-): Promise<CouncilMeeting[]> {
-  const results = await Promise.allSettled(urls.map(async (url) => {
-    const res = await log.fetch(url, {
-      headers: { 'User-Agent': BROWSER_HEADERS['User-Agent'], Accept: 'application/rss+xml, application/xml, text/xml' },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      log.warn(`München RIS returned ${res.status} for ${url}`);
-      return [];
-    }
-    return parseMuenchenRisFeed(await res.text(), now, windowMs);
-  }));
-  const meetings: CouncilMeeting[] = [];
-  for (const r of results) {
-    if (r.status === 'fulfilled') meetings.push(...r.value);
-    else log.warn(`München RIS failed: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
-  }
-  return meetings;
+async function fetchMuenchenRisFeed(url: string, now: number, windowMs: number): Promise<CouncilMeeting[]> {
+  const res = await log.fetch(url, {
+    headers: { 'User-Agent': BROWSER_HEADERS['User-Agent'], Accept: 'application/rss+xml, application/xml, text/xml' },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`München RIS returned ${res.status} for ${url}`);
+  return parseMuenchenRisFeed(await res.text(), now, windowMs);
 }
 
 // ── Hamburg Bürgerschaft calendar ───────────────────────────────
@@ -386,10 +392,7 @@ async function fetchBuergerschaftCalendar(calendarUrl: string, now: number, wind
   });
   // The site's front resets a share of TLS connections; a second try gets through
   const res = await get().catch(get);
-  if (!res.ok) {
-    log.warn(`Hamburg Bürgerschaft calendar returned ${res.status}`);
-    return [];
-  }
+  if (!res.ok) throw new Error(`Hamburg Bürgerschaft calendar returned ${res.status}`);
   return parseBuergerschaftCalendar(await res.text(), now, windowMs);
 }
 
@@ -476,40 +479,96 @@ export function parsePardokXml(xmlText: string, type: 'committee' | 'plenary', n
   return meetings;
 }
 
-async function fetchPardokSchedules(
-  committeeUrl: string,
-  plenaryUrl: string,
-  now: number,
-  windowMs: number,
-): Promise<CouncilMeeting[]> {
-  const meetings: CouncilMeeting[] = [];
-
-  const fetches = ([
-    [committeeUrl, 'committee'],
-    [plenaryUrl, 'plenary'],
-  ] as const).map(async ([url, type]) => {
-    const res = await log.fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res.ok) {
-      log.warn(`PARDOK ${type} returned ${res.status}`);
-      return [];
-    }
-    const text = await res.text();
-    return parsePardokXml(text, type, now, windowMs);
-  });
-
-  const results = await Promise.allSettled(fetches);
-  for (const r of results) {
-    if (r.status === 'fulfilled') {
-      meetings.push(...r.value);
-    } else {
-      log.warn(`PARDOK fetch failed: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
-    }
-  }
-
-  return meetings;
+async function fetchPardokFeed(url: string, type: 'committee' | 'plenary', now: number, windowMs: number): Promise<CouncilMeeting[]> {
+  const res = await log.fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`PARDOK ${type} returned ${res.status}`);
+  return parsePardokXml(await res.text(), type, now, windowMs);
 }
 
 // ── Main ingestion factory ──────────────────────────────────────
+
+type CouncilMeetingsConfig = NonNullable<CityDataSources['councilMeetings']>;
+
+/**
+ * Every source a city configures, read at once. `answered` counts the sources
+ * that gave a list, empty or not: a recess (no meeting in the window) is an
+ * answer, a source that errs or times out is not.
+ */
+export async function gatherCouncilMeetings(
+  cityId: string,
+  cfg: CouncilMeetingsConfig,
+  now: number,
+  windowMs: number,
+  delayBetweenDistrictsMs = DELAY_BETWEEN_DISTRICTS_MS,
+): Promise<{ meetings: CouncilMeeting[]; answered: number; failed: number }> {
+  const sources: Array<{ label: string; read: () => Promise<CouncilMeeting[]> }> = [];
+
+  // BVV OParl districts, rate-gated
+  const gate = createRateGate(delayBetweenDistrictsMs);
+  const oparlTargets: OparlTarget[] = (cfg.bvv ?? []).map((d) => ({
+    label: d.district,
+    firstUrl: `${d.baseUrl}/meetings.asp?body=1`,
+    district: d.district,
+  }));
+  if (cfg.oparlBody) {
+    // OParl 1.1 `limit`: 100 a page, so the walk back to today takes a few pages, not dozens
+    oparlTargets.push({
+      label: cityId,
+      firstUrl: `${cfg.oparlBody.meetingsUrl}?limit=100`,
+      districtBody: cfg.oparlBody.districtBody,
+      webUrlPrefix: cfg.oparlBody.webUrlPrefix,
+      maxPages: 30,
+      plannedAheadMs: 2 * 365 * 24 * 60 * 60 * 1000,
+    });
+  }
+  for (const target of oparlTargets) {
+    sources.push({
+      label: `OParl ${target.label}`,
+      read: async () => {
+        await gate();
+        return fetchOparlMeetings(target, now, windowMs);
+      },
+    });
+  }
+
+  if (cfg.muenchenRis) {
+    sources.push({ label: 'RIS Stadtrat', read: () => fetchMuenchenRisFeed(cfg.muenchenRis!.councilFeedUrl, now, windowMs) });
+    sources.push({ label: 'RIS Bezirksausschüsse', read: () => fetchMuenchenRisFeed(cfg.muenchenRis!.districtFeedUrl, now, windowMs) });
+  }
+  if (cfg.hamburgBuergerschaft) {
+    sources.push({ label: 'Bürgerschaft', read: () => fetchBuergerschaftCalendar(cfg.hamburgBuergerschaft!.calendarUrl, now, windowMs) });
+  }
+  if (cfg.parliament) {
+    sources.push({ label: 'PARDOK committee', read: () => fetchPardokFeed(cfg.parliament!.committeeUrl, 'committee', now, windowMs) });
+    sources.push({ label: 'PARDOK plenary', read: () => fetchPardokFeed(cfg.parliament!.plenaryUrl, 'plenary', now, windowMs) });
+  }
+
+  const results = await Promise.allSettled(sources.map((s) => s.read()));
+  const all: CouncilMeeting[] = [];
+  let answered = 0;
+  results.forEach((r, i) => {
+    const label = sources[i]!.label;
+    if (r.status === 'fulfilled') {
+      answered++;
+      all.push(...r.value);
+      log.info(`${cityId} ${label}: ${r.value.length} meetings`);
+    } else {
+      log.warn(`${cityId} ${label} failed: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
+    }
+  });
+
+  // Sort by start date, deduplicate by ID
+  const seen = new Set<string>();
+  const meetings = all
+    .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())
+    .filter((m) => {
+      if (seen.has(m.id)) return false;
+      seen.add(m.id);
+      return true;
+    });
+
+  return { meetings, answered, failed: sources.length - answered };
+}
 
 export function createCouncilMeetingIngestion(cache: Cache, db: Db | null = null) {
   return async function ingestCouncilMeetings(): Promise<void> {
@@ -522,93 +581,12 @@ export function createCouncilMeetingIngestion(cache: Cache, db: Db | null = null
         const cfg = city.dataSources.councilMeetings;
         if (!cfg) continue;
 
-        const allMeetings: CouncilMeeting[] = [];
+        const { meetings: deduplicated, answered } = await gatherCouncilMeetings(city.id, cfg, now, windowMs);
 
-        // Fetch BVV OParl districts (rate-gated concurrent)
-        const gate = createRateGate(DELAY_BETWEEN_DISTRICTS_MS);
-
-        const oparlTargets: OparlTarget[] = (cfg.bvv ?? []).map((d) => ({
-          label: d.district,
-          firstUrl: `${d.baseUrl}/meetings.asp?body=1`,
-          district: d.district,
-        }));
-        if (cfg.oparlBody) {
-          // OParl 1.1 `limit`: 100 a page, so the walk back to today takes a few pages, not dozens
-          oparlTargets.push({
-            label: city.id,
-            firstUrl: `${cfg.oparlBody.meetingsUrl}?limit=100`,
-            districtBody: cfg.oparlBody.districtBody,
-            webUrlPrefix: cfg.oparlBody.webUrlPrefix,
-            maxPages: 15,
-          });
-        }
-
-        const oparlResults = await Promise.allSettled(
-          oparlTargets.map(async (target) => {
-            await gate();
-            const meetings = await fetchOparlMeetings(target, now, windowMs);
-            log.info(`${city.id} ${target.label}: ${meetings.length} meetings`);
-            return meetings;
-          }),
-        );
-
-        for (const r of oparlResults) {
-          if (r.status === 'fulfilled') {
-            allMeetings.push(...r.value);
-          } else {
-            log.warn(`${city.id} OParl failed: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
-          }
-        }
-
-        if (cfg.muenchenRis) {
-          const meetings = await fetchMuenchenRis(
-            [cfg.muenchenRis.councilFeedUrl, cfg.muenchenRis.districtFeedUrl],
-            now,
-            windowMs,
-          );
-          allMeetings.push(...meetings);
-          log.info(`${city.id} RIS: ${meetings.length} meetings`);
-        }
-
-        if (cfg.hamburgBuergerschaft) {
-          try {
-            const meetings = await fetchBuergerschaftCalendar(cfg.hamburgBuergerschaft.calendarUrl, now, windowMs);
-            allMeetings.push(...meetings);
-            log.info(`${city.id} Bürgerschaft: ${meetings.length} meetings`);
-          } catch (err) {
-            log.warn(`${city.id} Bürgerschaft failed: ${err instanceof Error ? err.message : String(err)}`);
-          }
-        }
-
-        // Fetch PARDOK (parliament)
-        if (cfg.parliament) {
-          try {
-            const meetings = await fetchPardokSchedules(
-              cfg.parliament.committeeUrl,
-              cfg.parliament.plenaryUrl,
-              now,
-              windowMs,
-            );
-            allMeetings.push(...meetings);
-            log.info(`${city.id} parliament: ${meetings.length} meetings`);
-          } catch (err) {
-            log.warn(`${city.id} PARDOK failed: ${err instanceof Error ? err.message : String(err)}`);
-          }
-        }
-
-        // Sort by start date, deduplicate by ID
-        const seen = new Set<string>();
-        const deduplicated = allMeetings
-          .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())
-          .filter((m) => {
-            if (seen.has(m.id)) return false;
-            seen.add(m.id);
-            return true;
-          });
-
-        // Don't overwrite good data if all API calls failed
-        if (deduplicated.length === 0) {
-          log.warn(`${city.id} no council meetings found — keeping existing data`);
+        // Keep the last list only when no source answered. An empty answer
+        // (a recess) replaces it, so the tile says so instead of showing past meetings.
+        if (answered === 0) {
+          log.warn(`${city.id} no council meeting source answered — keeping existing data`);
           continue;
         }
 
