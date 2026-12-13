@@ -6,6 +6,7 @@ import {
   parsePardokXml,
   berlinUtcOffset,
   fetchOparlMeetings,
+  gatherCouncilMeetings,
   parseOparlMeetings,
   parseMuenchenRisFeed,
   parseRisTitle,
@@ -175,6 +176,8 @@ const KOELN: OparlTarget = {
   firstUrl: `${KOELN_MEETINGS}?limit=100`,
   districtBody: 'Bezirksvertretung',
   webUrlPrefix: 'https://buergerinfo.stadt-koeln.de/si0057.asp?__ksinr=',
+  maxPages: 30,
+  plannedAheadMs: 2 * 365 * 24 * 60 * 60 * 1000,
 };
 const NOV_1 = new Date('2026-11-01T12:00:00Z').getTime();
 const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
@@ -229,6 +232,18 @@ describe('parseOparlMeetings (Köln, OParl 1.1)', () => {
     expect(meetings).toEqual([]);
   });
 
+  it('skips the written-report rounds dated midnight, where nobody meets', () => {
+    const base = page1[1];
+    const { meetings } = parseOparlMeetings(
+      [
+        { ...base, id: 'r1', name: 'Berichtswesen Ausschuss für Bauen und Wohnen', start: '2026-11-10T00:00:00+01:00' },
+        { ...base, id: 'r2', name: 'Berichtssitzung des Mobilitätsausschusses', start: '2026-11-10T00:00:00+01:00' },
+      ],
+      KOELN, NOV_1, FOURTEEN_DAYS,
+    );
+    expect(meetings).toEqual([]);
+  });
+
   it('keeps Berlin’s fixed district and the server’s own web link', () => {
     const { meetings } = parseOparlMeetings(
       [{ id: 'b1', name: '12. Sitzung der BVV Mitte', start: '2026-11-05T17:00:00+01:00', end: '2026-11-05T21:00:00+01:00', web: 'https://example.org/b1' }],
@@ -257,6 +272,99 @@ describe('fetchOparlMeetings', () => {
 
     expect(fetchSpy).toHaveBeenCalledTimes(3); // page 4 is never asked for
     expect(meetings.map((m) => m.id.split('/').pop()).sort()).toEqual(['33691', '33978', '36080']);
+  });
+
+  it('walks past a page of recent, already held meetings to the council sessions entered a year early', async () => {
+    // December 2026: the newest entries include sessions planned for 2027, then a page
+    // of special sessions created this year that are all over, then the council's
+    // 2026 series, created in August 2025, with the session in the window
+    const DEC_8 = new Date('2026-12-08T12:00:00Z').getTime();
+    const m = (id: number, start: string, created: string, name = 'Sitzung des Ausschusses X') =>
+      ({ id: `${KOELN_MEETINGS}/${id}`, name, start, created });
+    const pages: Record<string, object> = {
+      [`${KOELN_MEETINGS}?limit=100`]: {
+        data: [m(36330, '2027-03-15T12:30:00+01:00', '2026-12-01T10:00:00+01:00')],
+        links: { next: `${KOELN_MEETINGS}?page=2&limit=100` },
+      },
+      [`${KOELN_MEETINGS}?page=2&limit=100`]: {
+        data: [m(34400, '2026-09-22T16:00:00+02:00', '2026-06-01T10:00:00+02:00')],
+        links: { next: `${KOELN_MEETINGS}?page=3&limit=100` },
+      },
+      [`${KOELN_MEETINGS}?page=3&limit=100`]: {
+        data: [m(33692, '2026-12-10T14:00:00+01:00', '2025-08-08T13:14:53+02:00', '13. Sitzung des Rates')],
+        links: { next: `${KOELN_MEETINGS}?page=4&limit=100` },
+      },
+      [`${KOELN_MEETINGS}?page=4&limit=100`]: {
+        data: [m(31000, '2024-05-01T16:00:00+02:00', '2023-10-01T10:00:00+02:00')],
+        links: { next: `${KOELN_MEETINGS}?page=5&limit=100` },
+      },
+    };
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const body = pages[String(input)];
+      return body ? new Response(JSON.stringify(body), { status: 200 }) : new Response('not found', { status: 404 });
+    });
+
+    const meetings = await fetchOparlMeetings(KOELN, DEC_8, FOURTEEN_DAYS);
+
+    expect(meetings.map((x) => x.committee)).toEqual(['Rates']);
+    expect(fetchSpy).toHaveBeenCalledTimes(4); // page 4 was created over two years ago: the walk ends there
+  });
+
+  it('throws when the first page fails, so a source that is down is not read as a recess', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('busy', { status: 503 }));
+    await expect(fetchOparlMeetings(KOELN, NOV_1, FOURTEEN_DAYS)).rejects.toThrow('503');
+  });
+});
+
+describe('gatherCouncilMeetings', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const koelnCfg = {
+    oparlBody: {
+      meetingsUrl: KOELN_MEETINGS,
+      districtBody: 'Bezirksvertretung',
+      webUrlPrefix: 'https://buergerinfo.stadt-koeln.de/si0057.asp?__ksinr=',
+    },
+  };
+
+  it('counts a source with no meeting in the window as answered (a recess)', async () => {
+    // Only past and far-future meetings: nothing in the 14 days ahead
+    const page = { data: [
+      { id: `${KOELN_MEETINGS}/1`, name: 'Sitzung des Rates', start: '2026-10-01T14:00:00+02:00' },
+      { id: `${KOELN_MEETINGS}/2`, name: 'Sitzung des Rates', start: '2027-01-21T14:00:00+01:00' },
+    ] };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(page), { status: 200 }));
+
+    const result = await gatherCouncilMeetings('koeln', koelnCfg, NOV_1, FOURTEEN_DAYS, 0);
+
+    expect(result).toEqual({ meetings: [], answered: 1, failed: 0 });
+  });
+
+  it('counts a source that errs or times out as not answered', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+
+    const result = await gatherCouncilMeetings('koeln', koelnCfg, NOV_1, FOURTEEN_DAYS, 0);
+
+    expect(result).toEqual({ meetings: [], answered: 0, failed: 1 });
+  });
+
+  it('keeps what the answering sources gave when another fails', async () => {
+    const xml = `<?xml version="1.0"?><resultset><row>
+      <field name="Termin_ID">7</field><field name="committee_name">Plenum</field>
+      <field name="wahlperiode">19</field><field name="date_time">2026-11-05 10:00:00</field>
+      <field name="title">Plenarsitzung</field></row></resultset>`;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).includes('plen') ? new Response(xml, { status: 200 }) : new Response('down', { status: 500 }));
+
+    const result = await gatherCouncilMeetings(
+      'berlin',
+      { parliament: { committeeUrl: 'https://pardok.test/app_com.xml', plenaryUrl: 'https://pardok.test/app_plen.xml' } },
+      NOV_1, FOURTEEN_DAYS, 0,
+    );
+
+    expect(result.answered).toBe(1);
+    expect(result.failed).toBe(1);
+    expect(result.meetings.map((m) => m.id)).toEqual(['pardok-7']);
   });
 });
 
