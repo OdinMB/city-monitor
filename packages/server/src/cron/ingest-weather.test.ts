@@ -208,9 +208,26 @@ describe('ingest-weather', () => {
     });
 
     const cache = createCache();
-    const ingest = createWeatherIngestion(cache);
+    const ingest = createWeatherIngestion(cache, null, { retryDelayMs: 0 });
     await expect(ingest()).rejects.toThrow(/503/);
     expect(cache.get<WeatherData>('berlin:weather')).toBeNull();
+  });
+
+  it('retries a city once and does not fail when the retry works', async () => {
+    let failed = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('api.brightsky.dev') && !failed) {
+        failed = true;
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      }
+      return brightSkyMock(input);
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const cache = createCache();
+    await expect(createWeatherIngestion(cache, null, { retryDelayMs: 0 })()).resolves.toBeUndefined();
+    expect(cache.get<WeatherData>('berlin:weather')!.current.temp).toBe(18.5);
   });
 
   describe('multi-city failure aggregation', () => {
@@ -229,7 +246,7 @@ describe('ingest-weather', () => {
       });
 
       const cache = createCache();
-      const ingest = createWeatherIngestion(cache);
+      const ingest = createWeatherIngestion(cache, null, { retryDelayMs: 0 });
       await expect(ingest()).rejects.toThrow();
 
       expect(cache.get<WeatherData>('hamburg:weather')).toBeTruthy();

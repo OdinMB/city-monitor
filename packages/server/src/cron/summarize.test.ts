@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createCache } from '../lib/cache.js';
 import { summarizeHeadlines } from '../lib/openai.js';
-import { createSummarization, selectBriefingItems, type NewsSummary } from './summarize.js';
+import { hashString } from '../lib/hash.js';
+import { BRIEFING_REFRESH_SECONDS, createSummarization, selectBriefingItems, type NewsSummary } from './summarize.js';
 
 vi.mock('../lib/openai.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/openai.js')>()),
@@ -108,5 +109,53 @@ describe('summarize', () => {
     await createSummarization(cache)();
 
     expect(cache.get<NewsSummary>('berlin:news:summary')!.model).toBe('gpt-6-luna');
+  });
+
+  describe('unchanged headlines', () => {
+    const HOUR = 3_600_000;
+    const title = 'Wichtige Meldung';
+
+    function seed(summaryAgeMs: number) {
+      vi.stubEnv('OPENAI_API_KEY', 'test-key');
+      vi.mocked(summarizeHeadlines).mockReset().mockResolvedValue({
+        briefings: { de: 'Neue Zusammenfassung' },
+        cached: false,
+        inputTokens: 100,
+        outputTokens: 50,
+        model: 'gpt-6-luna',
+      });
+      const cache = createCache();
+      cache.set('berlin:news:digest', {
+        items: [{ id: '1', title, importance: 0.8, tier: 1 }],
+        categories: {},
+        updatedAt: new Date().toISOString(),
+      }, 60);
+      cache.set('berlin:news:summary', {
+        briefings: { de: 'Alte Zusammenfassung' },
+        generatedAt: new Date(Date.now() - summaryAgeMs).toISOString(),
+        headlineCount: 1,
+        cached: true,
+        model: 'gpt-6-luna',
+        headlineHash: hashString(title),
+      }, 86400);
+      return cache;
+    }
+
+    it('keeps a recent briefing when the headlines have not changed', async () => {
+      const cache = seed(2 * HOUR);
+      await createSummarization(cache)();
+      expect(summarizeHeadlines).not.toHaveBeenCalled();
+      expect(cache.get<NewsSummary>('berlin:news:summary')!.briefings.de).toBe('Alte Zusammenfassung');
+    });
+
+    // A city with few important stories (München) can keep the same headlines for a
+    // day; the briefing is still rewritten twice a day, so it stays dated today and
+    // the source watch does not flag it as stale.
+    it('rewrites a briefing older than the refresh age even with the same headlines', async () => {
+      const cache = seed((BRIEFING_REFRESH_SECONDS + 3600) * 1000);
+      await createSummarization(cache)();
+      expect(summarizeHeadlines).toHaveBeenCalledTimes(1);
+      expect(cache.get<NewsSummary>('berlin:news:summary')!.briefings.de).toBe('Neue Zusammenfassung');
+    });
   });
 });

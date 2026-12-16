@@ -29,6 +29,16 @@ const TOP_HEADLINES = 25;
 const HASH_HEADLINE_COUNT = 10;
 
 /**
+ * A briefing is rewritten once it is this old even when its headlines have not
+ * changed. Its prompt is dated, so a day-old text reads as yesterday's, and a
+ * city with few important stories (München) can keep the same headlines for a
+ * day: without this the briefing stopped being stored and the source watch
+ * flagged it stale after 24 h. The job runs every 6 h, so 12 h keeps the stored
+ * briefing under 18 h old at a cost of at most two extra LLM calls a day per city.
+ */
+export const BRIEFING_REFRESH_SECONDS = 12 * 3600;
+
+/**
  * Whether an item's importance puts it in the briefing. The classifier's rubric
  * calls 0.5–0.6 "significant", and GPT-6 Luna gives such stories exactly 0.5,
  * so the cut-off includes 0.5. Unscored items stay out.
@@ -65,10 +75,16 @@ export function createSummarization(cache: Cache, db: Db | null = null) {
 async function summarizeCityNews(city: CityConfig, cache: Cache, db: Db | null): Promise<void> {
   const { id: cityId, name: cityName, languages: langs } = city;
   const digest = cache.get<NewsDigest>(CK.newsDigest(cityId));
-  if (!digest || digest.items.length === 0) return;
+  if (!digest || digest.items.length === 0) {
+    log.info(`${cityId}: no news digest, briefing skipped`);
+    return;
+  }
 
   const topItems = selectBriefingItems(digest.items);
-  if (topItems.length === 0) return;
+  if (topItems.length === 0) {
+    log.info(`${cityId}: no item meets the briefing cut-off, briefing skipped`);
+    return;
+  }
 
   // Build cache key from sorted top headlines to detect changes
   const keyHeadlines = topItems
@@ -78,14 +94,24 @@ async function summarizeCityNews(city: CityConfig, cache: Cache, db: Db | null):
     .join('|');
   const headlineHash = hashString(keyHeadlines);
 
-  // Check if we already have a summary for these headlines
+  // Keep the briefing while its headlines are unchanged, but not past the refresh age
   const existing = cache.get<NewsSummary & { headlineHash: string }>(CK.newsSummary(cityId));
-  if (existing && existing.headlineHash === headlineHash) return;
+  if (existing && existing.headlineHash === headlineHash) {
+    const ageSeconds = (Date.now() - Date.parse(existing.generatedAt)) / 1000;
+    if (ageSeconds < BRIEFING_REFRESH_SECONDS) {
+      log.info(`${cityId}: headlines unchanged, briefing from ${Math.round(ageSeconds / 3600)} h ago kept`);
+      return;
+    }
+    log.info(`${cityId}: headlines unchanged for ${Math.round(ageSeconds / 3600)} h, rewriting the briefing for today`);
+  }
 
   const effectiveLangs = langs.length > 0 ? langs : ['en'];
   const items = topItems.map((item) => ({ title: item.title, description: item.description }));
   const result = await summarizeHeadlines(cityName, items, effectiveLangs, { now: new Date(), timeZone: city.timezone });
-  if (!result) return;
+  if (!result) {
+    log.warn(`${cityId}: no briefing from the model, nothing stored (see the openai log lines above)`);
+    return;
+  }
 
   const summary: NewsSummary & { headlineHash: string } = {
     briefings: result.briefings,
