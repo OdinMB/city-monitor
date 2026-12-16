@@ -19,10 +19,23 @@ const WEATHER_TIMEOUT_MS = 15_000;
 /** Cache TTL of the current air quality; shared with the route that refills it on a miss. */
 export const AIR_QUALITY_TTL_SECONDS = 3600;
 
-export function createWeatherIngestion(cache: Cache, db: Db | null = null) {
+/**
+ * Pause before a failed city's one retry. A single BrightSky timeout or 5xx is
+ * common right after a restart, when every startup job fetches at once; without
+ * a retry it failed the whole job and paged the owner (Dec 14, 2026) although
+ * the next hourly run worked.
+ */
+const RETRY_DELAY_MS = 30_000;
+
+export interface WeatherIngestionOptions {
+  retryDelayMs?: number;
+}
+
+export function createWeatherIngestion(cache: Cache, db: Db | null = null, options: WeatherIngestionOptions = {}) {
+  const { retryDelayMs = RETRY_DELAY_MS } = options;
   return async function ingestWeather(): Promise<void> {
     const cities = getActiveCities();
-    const failures: string[] = [];
+    const retry: CityConfig[] = [];
     for (const city of cities) {
       const provider = city.dataSources.weather.provider;
       if (provider !== 'brightsky') {
@@ -32,7 +45,18 @@ export function createWeatherIngestion(cache: Cache, db: Db | null = null) {
       try {
         await ingestCityWeather(city, cache, db);
       } catch (err) {
-        log.error(`${city.id} failed`, err);
+        log.warn(`${city.id} failed, retrying in ${Math.round(retryDelayMs / 1000)} s: ${err instanceof Error ? err.message : String(err)}`);
+        retry.push(city);
+      }
+    }
+
+    if (retry.length > 0) await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    const failures: string[] = [];
+    for (const city of retry) {
+      try {
+        await ingestCityWeather(city, cache, db);
+      } catch (err) {
+        log.error(`${city.id} failed again`, err);
         failures.push(`${city.id}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
