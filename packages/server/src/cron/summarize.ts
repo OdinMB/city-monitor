@@ -47,11 +47,45 @@ export function meetsBriefingCutoff(importance: number | undefined): boolean {
   return (importance ?? 0) >= 0.5;
 }
 
-/** Briefing input: digest items that meet the briefing cut-off, in digest order, up to 25. */
-export function selectBriefingItems<T extends { importance?: number }>(digestItems: readonly T[]): T[] {
-  return digestItems
-    .filter((item) => meetsBriefingCutoff(item.importance))
-    .slice(0, TOP_HEADLINES);
+/**
+ * Oldest story the briefing may use. Feeds keep items for days or weeks
+ * (Feuerwehr München's lists a month, Stadt Köln's longer), and the digest keeps
+ * whatever a feed lists, so without a limit a three-week-old release was
+ * briefed as today's news. Three days covers a weekend.
+ */
+export const BRIEFING_MAX_AGE_MS = 72 * 3_600_000;
+/** With fewer important recent stories than this, the briefing is topped up… */
+export const BRIEFING_MIN_ITEMS = 5;
+/** …with the most important recent stories scored at least this (the rubric's "notable"). */
+export const BRIEFING_TOP_UP_CUTOFF = 0.4;
+
+/**
+ * Briefing input, in digest order, up to 25: recent digest items that meet the
+ * briefing cut-off, topped up to five with the most important recent items
+ * just below it. With `now`, only items published in the 72 h before it count
+ * (an unreadable date counts as recent); without it, every item does (the
+ * model-eval harness, which picks its own windows).
+ */
+export function selectBriefingItems<T extends { importance?: number; publishedAt?: string }>(
+  digestItems: readonly T[],
+  now?: Date,
+): T[] {
+  const recent = now
+    ? digestItems.filter((item) => {
+      const published = Date.parse(item.publishedAt ?? '');
+      return Number.isNaN(published) || now.getTime() - published <= BRIEFING_MAX_AGE_MS;
+    })
+    : [...digestItems];
+
+  const important = recent.filter((item) => meetsBriefingCutoff(item.importance));
+  if (important.length >= BRIEFING_MIN_ITEMS) return important.slice(0, TOP_HEADLINES);
+
+  const topUp = recent
+    .filter((item) => !meetsBriefingCutoff(item.importance) && (item.importance ?? 0) >= BRIEFING_TOP_UP_CUTOFF)
+    .sort((a, b) => (b.importance ?? 0) - (a.importance ?? 0))
+    .slice(0, BRIEFING_MIN_ITEMS - important.length);
+  const chosen = new Set<T>([...important, ...topUp]);
+  return recent.filter((item) => chosen.has(item));
 }
 
 export function createSummarization(cache: Cache, db: Db | null = null) {
@@ -80,9 +114,9 @@ async function summarizeCityNews(city: CityConfig, cache: Cache, db: Db | null):
     return;
   }
 
-  const topItems = selectBriefingItems(digest.items);
+  const topItems = selectBriefingItems(digest.items, new Date());
   if (topItems.length === 0) {
-    log.info(`${cityId}: no item meets the briefing cut-off, briefing skipped`);
+    log.info(`${cityId}: no story from the last 72 h is important enough, briefing skipped`);
     return;
   }
 

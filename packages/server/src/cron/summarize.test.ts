@@ -12,13 +12,50 @@ vi.mock('../lib/openai.js', async (importOriginal) => ({
 describe('selectBriefingItems', () => {
   it('takes items scored 0.5 or higher and drops lower and unscored ones, in digest order', () => {
     const digest = [
-      { id: 'a', importance: 0.49 },
+      { id: 'a', importance: 0.39 },
       { id: 'b', importance: 0.5 },
       { id: 'c' },
       { id: 'd', importance: 0.8 },
       { id: 'e', importance: 0 },
     ];
     expect(selectBriefingItems(digest).map((item) => item.id)).toEqual(['b', 'd']);
+  });
+
+  describe('with the current time', () => {
+    const now = new Date('2026-12-16T05:05:00Z');
+    const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000).toISOString();
+
+    it('leaves out stories older than 72 h, however important', () => {
+      const digest = Array.from({ length: 6 }, (_, i) => ({ id: `new${i}`, importance: 0.6, publishedAt: hoursAgo(i) }));
+      digest.splice(1, 0, { id: 'old', importance: 0.9, publishedAt: hoursAgo(73) });
+      expect(selectBriefingItems(digest, now).map((item) => item.id)).not.toContain('old');
+    });
+
+    it('reads feed dates in RFC 822 form, as Rathaus Umschau and presseportal send them', () => {
+      const digest = [{ id: 'nov', importance: 0.7, publishedAt: 'Tue, 24 Nov 2026 13:18:39 +0100' }];
+      expect(selectBriefingItems(digest, now)).toEqual([]);
+    });
+
+    it('tops up a thin day to five with the most important recent stories just below the cut-off', () => {
+      const digest = [
+        { id: 'imp', importance: 0.6, publishedAt: hoursAgo(5) },
+        { id: 'low', importance: 0.3, publishedAt: hoursAgo(1) },
+        { id: 'n1', importance: 0.4, publishedAt: hoursAgo(2) },
+        { id: 'n2', importance: 0.45, publishedAt: hoursAgo(3) },
+        { id: 'oldNotable', importance: 0.45, publishedAt: hoursAgo(100) },
+        { id: 'n3', importance: 0.4, publishedAt: hoursAgo(4) },
+        { id: 'n4', importance: 0.4, publishedAt: hoursAgo(6) },
+        { id: 'n5', importance: 0.4, publishedAt: hoursAgo(7) },
+      ];
+      // imp plus four of the 0.4–0.49 items, the 0.45 first, kept in digest order
+      expect(selectBriefingItems(digest, now).map((item) => item.id)).toEqual(['imp', 'n1', 'n2', 'n3', 'n4']);
+    });
+
+    it('does not top up when five important recent stories exist', () => {
+      const digest = Array.from({ length: 5 }, (_, i) => ({ id: `imp${i}`, importance: 0.5, publishedAt: hoursAgo(i) }));
+      digest.push({ id: 'notable', importance: 0.45, publishedAt: hoursAgo(1) });
+      expect(selectBriefingItems(digest, now).map((item) => item.id)).not.toContain('notable');
+    });
   });
 
   it('keeps at most the first 25 qualifying items', () => {
