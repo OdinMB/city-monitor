@@ -6,6 +6,7 @@ import type { BudgetSummary } from '@city-monitor/shared';
 import { getCityConfig } from '../config/index.js';
 import { createLogger } from '../lib/logger.js';
 import { CK } from '../lib/cache-keys.js';
+import { BUDGET_MAX_AGE_SECONDS } from '../cron/ingest-budget.js';
 
 const log = createLogger('route:budget');
 
@@ -29,7 +30,7 @@ export function createBudgetRouter(cache: Cache, db: Db | null = null) {
       try {
         const result = await loadBudget(db, city.id);
         if (result) {
-          cache.set(CK.budget(city.id), result.data, 86400, result.fetchedAt);
+          cache.set(CK.budget(city.id), result.data, BUDGET_MAX_AGE_SECONDS, result.fetchedAt);
           res.json({ data: result.data, fetchedAt: result.fetchedAt.toISOString() });
           return;
         }

@@ -92,6 +92,7 @@ describe('data-retention: snapshots', () => {
 
   // Only the types whose job runs no more often than their retention period.
   const KEEP_LATEST_TYPES = [
+    'berlin-haushalt',         // monthly, 7 days
     'mss-social-atlas',        // weekly, 7 days
     'afstat-population',       // monthly, 7 days
     'unfallatlas-accidents',   // monthly, 7 days

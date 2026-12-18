@@ -83,7 +83,7 @@ export const CAPPED_RETENTION: SnapshotRetention[] = [
 
   // Infrequent (7 days). keepLatest where the job runs weekly or monthly; the
   // daily jobs write a fresh row each run.
-  { type: 'berlin-haushalt',    retentionMs: 7 * DAY_MS },                   // daily
+  { type: 'berlin-haushalt',    retentionMs: 7 * DAY_MS, keepLatest: true }, // monthly
   { type: 'osm-aeds',           retentionMs: 7 * DAY_MS },                   // daily
   { type: 'mss-social-atlas',   retentionMs: 7 * DAY_MS, keepLatest: true }, // weekly
   { type: 'bf-feuerwehr',       retentionMs: 7 * DAY_MS },                   // daily

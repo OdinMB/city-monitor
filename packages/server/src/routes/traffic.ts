@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { Cache } from '../lib/cache.js';
 import type { Db } from '../db/index.js';
 import { loadTrafficIncidents } from '../db/reads.js';
-import type { TrafficIncident } from '../cron/ingest-traffic.js';
+import { trafficSecondsLeft, type TrafficIncident } from '../cron/ingest-traffic.js';
 import { getCityConfig } from '../config/index.js';
 import { createLogger } from '../lib/logger.js';
 import { CK } from '../lib/cache-keys.js';
@@ -29,8 +29,12 @@ export function createTrafficRouter(cache: Cache, db: Db | null = null) {
       try {
         const result = await loadTrafficIncidents(db, city.id);
         if (result) {
-          cache.set(CK.trafficIncidents(city.id), result.data, 300, result.fetchedAt);
-          res.json({ data: result.data, fetchedAt: result.fetchedAt.toISOString() });
+          // Past the max age the incidents are not current: answer with none, and remember that
+          // for 5 minutes so the next requests skip the database
+          const left = trafficSecondsLeft(result.fetchedAt);
+          const data = left > 0 ? result.data : [];
+          cache.set(CK.trafficIncidents(city.id), data, left > 0 ? Math.min(left, 300) : 300, result.fetchedAt);
+          res.json({ data, fetchedAt: result.fetchedAt.toISOString() });
           return;
         }
       } catch (err) {

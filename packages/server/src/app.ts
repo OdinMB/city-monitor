@@ -76,7 +76,7 @@ import { createHeatReliefIngestion } from './cron/ingest-heat-relief.js';
 import { activeHospitalSources, createHospitalIngestion } from './cron/ingest-hospitals.js';
 import { createWaterLevelIngestion } from './cron/ingest-water-levels.js';
 import { createWaterTemperatureIngestion } from './cron/ingest-water-temperature.js';
-import { createBudgetIngestion } from './cron/ingest-budget.js';
+import { createBudgetIngestion, BUDGET_MAX_AGE_SECONDS, BUDGET_SCHEDULE } from './cron/ingest-budget.js';
 import { createAppointmentIngestion } from './cron/ingest-appointments.js';
 import { createBathingIngestion } from './cron/ingest-bathing.js';
 import { createLiftOutageIngestion, ingestsLiftOutages } from './cron/ingest-lift-outages.js';
@@ -233,7 +233,7 @@ export async function createApp(options?: {
     { jobName: 'ingest-water-levels', tableName: 'snapshots', maxAgeSeconds: 900,     filter: { column: 'type', value: 'pegelonline' }, serves: (c) => !!c.dataSources.waterLevels?.stations.length },
     { jobName: 'ingest-water-temperature', tableName: 'snapshots', maxAgeSeconds: 900, filter: { column: 'type', value: 'wasserportal-temp' }, serves: (c) => !!c.dataSources.waterTemperature?.stations.length },
     { jobName: 'ingest-flood-status', tableName: 'snapshots', maxAgeSeconds: 300,     filter: { column: 'type', value: 'lhp-flood' }, serves: (c) => !!c.dataSources.floodStatus?.stations.length },
-    { jobName: 'ingest-budget',       tableName: 'snapshots', maxAgeSeconds: 86400,  filter: { column: 'type', value: 'berlin-haushalt' }, serves: (c) => !!c.dataSources.budget },
+    { jobName: 'ingest-budget',       tableName: 'snapshots', maxAgeSeconds: BUDGET_MAX_AGE_SECONDS, filter: { column: 'type', value: 'berlin-haushalt' }, serves: (c) => !!c.dataSources.budget },
     // No `serves`: table-wide, so a fresh row of any city skips the startup run.
     // Its Firecrawl calls are paid; a city added without rows must not add one.
     { jobName: 'ingest-appointments', tableName: 'snapshots', maxAgeSeconds: 43200,   filter: { column: 'type', value: 'service-berlin' } },
@@ -358,7 +358,7 @@ export async function createApp(options?: {
     { name: 'ingest-water-temperature', schedule: '4,19,34,49 * * * *', handler: ingestWaterTemperature, runOnStart: s('ingest-water-temperature') },
     // LHP's terms ask for a refresh at least every 10 minutes
     { name: 'ingest-flood-status', schedule: '*/5 * * * *', handler: ingestFloodStatus, runOnStart: s('ingest-flood-status') },
-    { name: 'ingest-budget', schedule: '0 6 * * *', handler: ingestBudget, runOnStart: s('ingest-budget') },
+    { name: 'ingest-budget', schedule: BUDGET_SCHEDULE, handler: ingestBudget, runOnStart: s('ingest-budget') },
     { name: 'ingest-appointments', schedule: '0 6,18 * * *', handler: ingestAppointments, runOnStart: s('ingest-appointments') },
     { name: 'ingest-bathing', schedule: '0 6 * * *', handler: ingestBathing, runOnStart: s('ingest-bathing') },
     // KVB updates its outage lists about every 15 minutes

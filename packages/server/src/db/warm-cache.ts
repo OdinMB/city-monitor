@@ -18,6 +18,8 @@ import { loadTelraamCounts } from './reads.js';
 import { TELRAAM_COUNTS_TTL_SECONDS } from '../cron/ingest-telraam-counts.js';
 import { ELECTION_RESULTS_TTL_SECONDS } from '../cron/ingest-election-results.js';
 import { CRIME_ATLAS_TTL_SECONDS } from '../cron/ingest-crime-atlas.js';
+import { BUDGET_MAX_AGE_SECONDS } from '../cron/ingest-budget.js';
+import { trafficSecondsLeft } from '../cron/ingest-traffic.js';
 import { AQ_GRID_TTL_SECONDS } from '../cron/ingest-air-quality-grid.js';
 import { loadHeatRelief, loadHospitals } from './reads.js';
 import { HEAT_RELIEF_TTL_SECONDS } from '../cron/ingest-heat-relief.js';
@@ -119,7 +121,7 @@ async function warmCity(db: Db, cache: Cache, cityId: string): Promise<void> {
 
     (async () => {
       const r = await loadBudget(db, cityId);
-      if (r) cache.set(CK.budget(cityId), r.data, 86400, r.fetchedAt);
+      if (r) cache.set(CK.budget(cityId), r.data, BUDGET_MAX_AGE_SECONDS, r.fetchedAt);
     })().catch((err) => log.error(`${cityId} budget failed`, err)),
 
     (async () => {
@@ -129,7 +131,9 @@ async function warmCity(db: Db, cache: Cache, cityId: string): Promise<void> {
 
     (async () => {
       const r = await loadTrafficIncidents(db, cityId);
-      if (r) cache.set(CK.trafficIncidents(cityId), r.data, 360, r.fetchedAt);  // 5min cron + 20%
+      // Incidents past the job's max age are not current any more: leave the cache empty
+      const left = r ? trafficSecondsLeft(r.fetchedAt) : 0;
+      if (r && left > 0) cache.set(CK.trafficIncidents(cityId), r.data, left, r.fetchedAt);
     })().catch((err) => log.error(`${cityId} traffic failed`, err)),
 
     (async () => {

@@ -1,5 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { ICON_TO_TYPE, toSeverity } from './ingest-traffic.js';
+import { ICON_TO_TYPE, toSeverity, trafficSecondsLeft, TRAFFIC_MAX_AGE_SECONDS } from './ingest-traffic.js';
+
+describe('trafficSecondsLeft', () => {
+  const now = Date.parse('2026-12-18T03:00:00Z');
+
+  it('counts down from the max age for a fresh set of incidents', () => {
+    expect(trafficSecondsLeft(new Date(now), now)).toBe(TRAFFIC_MAX_AGE_SECONDS);
+    expect(trafficSecondsLeft(new Date(now - 3600_000), now)).toBe(TRAFFIC_MAX_AGE_SECONDS - 3600);
+  });
+
+  it('is 0 once the incidents are older than the max age, so a day-old jam is not shown', () => {
+    expect(trafficSecondsLeft(new Date(now - TRAFFIC_MAX_AGE_SECONDS * 1000), now)).toBe(0);
+    expect(trafficSecondsLeft(new Date('2026-12-16T14:00:00Z'), now)).toBe(0);
+  });
+});
 
 describe('ICON_TO_TYPE', () => {
   it('maps iconCategory 1 to accident', () => {

@@ -58,8 +58,8 @@ Factory: `createCache()` returns a `Cache` object. Adapted from worldmonitor's R
 | `{cityId}:hospitals` | 691200s (8 days) | ingest-hospitals (not in bootstrap) |
 | `{cityId}:political:{level}` | 604800s (7 days) | ingest-political |
 | `{cityId}:political-votes` | 604800s (7 days) | ingest-political (roll-call votes; not in bootstrap) |
-| `{cityId}:budget` | 86400s (24h) | ingest-budget |
-| `{cityId}:traffic:incidents` | 300s (5 min) | ingest-traffic |
+| `{cityId}:budget` | 35 days | ingest-budget (monthly; the newest row is kept however old) |
+| `{cityId}:traffic:incidents` | up to 5 h, never past the incidents' max age | ingest-traffic (older incidents are served as none) |
 | `{cityId}:pharmacies:emergency` | 21600s (6h) | ingest-pharmacies |
 | `{cityId}:aed:locations` | 86400s (24h) | ingest-aeds |
 | `{cityId}:social-atlas:geojson` | 604800s (7 days) | ingest-social-atlas |

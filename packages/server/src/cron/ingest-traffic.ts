@@ -26,6 +26,15 @@ export const TRAFFIC_MAX_AGE_SECONDS = 5 * 3600;
 const TOMTOM_API_KEY = process.env.TOMTOM_API_KEY ?? '';
 
 /**
+ * Seconds a stored set of incidents stays current, 0 once it is older than the max age. Jams and
+ * closures change within hours, so older ones are not shown: when TomTom stopped answering on
+ * 2026-12-16 the map kept drawing that afternoon's queues a day and a half later.
+ */
+export function trafficSecondsLeft(fetchedAt: Date, now: number = Date.now()): number {
+  return Math.max(0, Math.floor(TRAFFIC_MAX_AGE_SECONDS - (now - fetchedAt.getTime()) / 1000));
+}
+
+/**
  * TomTom iconCategory → incident type mapping.
  * See: https://developer.tomtom.com/traffic-api/documentation/tomtom-maps/traffic-incidents/incident-details
  */

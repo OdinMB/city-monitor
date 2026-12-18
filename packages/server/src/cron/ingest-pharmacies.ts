@@ -11,7 +11,8 @@ const log = createLogger('ingest-pharmacies');
 export type { EmergencyPharmacy };
 
 const PHARMACY_TIMEOUT_MS = 15_000;
-const APONET_SEARCH_URL = 'https://www.aponet.de/apotheke/notdienstsuche';
+// Moved from /apotheke/notdienstsuche by 2026-12 (the old path answers with a 301)
+const APONET_SEARCH_URL = 'https://www.aponet.de/notdienstsuche';
 const APONET_BASE_URL = 'https://www.aponet.de';
 
 /** Central PLZ per city — the form requires a PLZ, not lat/lng coordinates. */

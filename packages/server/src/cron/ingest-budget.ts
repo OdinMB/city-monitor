@@ -9,7 +9,16 @@ import { CK } from '../lib/cache-keys.js';
 const log = createLogger('ingest-budget');
 
 const FETCH_TIMEOUT_MS = 30_000;
-const CACHE_TTL = 86_400; // 24 hours
+
+/**
+ * The Doppelhaushalt is adopted once for two years, so a monthly check is plenty; it was daily,
+ * which made a short outage of the file (berlin.de's bot check from 2026-12) raise a stale alert
+ * after a day for data that had not changed. The 4th of the month, 06:00 UTC.
+ */
+export const BUDGET_SCHEDULE = '0 6 4 * *';
+/** One missed monthly run plus a few days. The newest row is kept by data retention however old. */
+export const BUDGET_MAX_AGE_SECONDS = 35 * 86_400;
+const CACHE_TTL = BUDGET_MAX_AGE_SECONDS;
 
 export interface ParsedBudgetRow {
   bereich: number;
