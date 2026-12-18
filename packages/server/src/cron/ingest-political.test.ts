@@ -53,7 +53,7 @@ describe('preCacheBezirke', () => {
   // Well past the 180-day re-verify threshold for the hardcoded mayors
   function pinClockPastThreshold() {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2027-06-01T00:00:00Z'));
+    vi.setSystemTime(new Date('2027-09-01T00:00:00Z'));
   }
 
   it.each(['berlin', 'berlin,hamburg'])('caches the Berlin mayors and warns when stale (ACTIVE_CITIES=%s)', (activeCities) => {
