@@ -45,20 +45,29 @@ interface HandKeptTable {
  * by hand and with no open dataset to read them from.
  */
 const BEZIRKSBUERGERMEISTER: Record<string, HandKeptTable> = {
-  // After the elections of 20 September 2026 the BVVs met on 29 October 2026.
-  // Reinickendorf elected its new Bezirksamt that evening, Spandau re-elected
-  // Frank Bewig; the other ten Bezirksämter were not yet elected on 2026-11-01,
-  // so their outgoing mayors stay in office until then (re-check December 2026).
-  berlin: { lastVerified: '2026-11-01', source: 'https://berlin.de/rbmskzl/regierender-buergermeister/buergermeister-von-berlin/rat-der-buergermeister/', districts: [
-    { id: 'bm-mitte', name: 'Mitte', level: 'bezirk', representatives: [{ name: 'Stefanie Remlinger', party: 'Grüne', role: 'Bezirksbürgermeisterin', profileUrl: 'https://www.berlin.de/ba-mitte/politik-und-verwaltung/bezirksamt/' }] },
-    { id: 'bm-friedrichshain-kreuzberg', name: 'Friedrichshain-Kreuzberg', level: 'bezirk', representatives: [{ name: 'Clara Herrmann', party: 'Grüne', role: 'Bezirksbürgermeisterin', profileUrl: 'https://www.berlin.de/ba-friedrichshain-kreuzberg/politik-und-verwaltung/bezirksamt/' }] },
-    { id: 'bm-pankow', name: 'Pankow', level: 'bezirk', representatives: [{ name: 'Dr. Cordelia Koch', party: 'Grüne', role: 'Bezirksbürgermeisterin', profileUrl: 'https://www.berlin.de/ba-pankow/politik-und-verwaltung/bezirksamt/' }] },
+  // After the elections of 20 September 2026 each BVV elects a new Bezirksamt.
+  // Elected by 2026-12-21: Reinickendorf (Sebastian Pieper) and Spandau (Frank
+  // Bewig, re-elected) on 29 October, Tempelhof-Schöneberg (Jörn Oltmann,
+  // re-elected) on 18 November, Pankow (Jonas Teune) on 25 November,
+  // Steglitz-Zehlendorf (Urban Aykal) on 9 December, Treptow-Köpenick (Guido
+  // Filips) on 10 December, Friedrichshain-Kreuzberg (René Pérez Domínguez) on
+  // 16 December, Mitte (Christoph Keller) and Charlottenburg-Wilmersdorf
+  // (Kirstin Bauch, re-elected) on 17 December. Still outgoing mayors, acting:
+  // Neukölln (Martin Hikel; Ahmed Abed, Die Linke, failed on 16 December, no
+  // new vote set), Lichtenberg (Martin Schaefer; Camilla Schuler, Die Linke, was
+  // elected on 17 December but takes office only once the rest of the
+  // Bezirksamt is elected in January) and Marzahn-Hellersdorf (Nadja Zivkovic;
+  // no date set) — re-check in mid-January 2027.
+  berlin: { lastVerified: '2026-12-21', source: 'https://berlin.de/rbmskzl/regierender-buergermeister/buergermeister-von-berlin/rat-der-buergermeister/', districts: [
+    { id: 'bm-mitte', name: 'Mitte', level: 'bezirk', representatives: [{ name: 'Christoph Keller', party: 'Die Linke', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-mitte/politik-und-verwaltung/bezirksamt/' }] },
+    { id: 'bm-friedrichshain-kreuzberg', name: 'Friedrichshain-Kreuzberg', level: 'bezirk', representatives: [{ name: 'René Pérez Domínguez', party: 'Die Linke', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-friedrichshain-kreuzberg/politik-und-verwaltung/bezirksamt/' }] },
+    { id: 'bm-pankow', name: 'Pankow', level: 'bezirk', representatives: [{ name: 'Jonas Teune', party: 'Die Linke', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-pankow/politik-und-verwaltung/bezirksamt/' }] },
     { id: 'bm-charlottenburg-wilmersdorf', name: 'Charlottenburg-Wilmersdorf', level: 'bezirk', representatives: [{ name: 'Kirstin Bauch', party: 'Grüne', role: 'Bezirksbürgermeisterin', profileUrl: 'https://www.berlin.de/ba-charlottenburg-wilmersdorf/politik-und-verwaltung/bezirksamt/' }] },
     { id: 'bm-spandau', name: 'Spandau', level: 'bezirk', representatives: [{ name: 'Frank Bewig', party: 'CDU', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-spandau/politik-und-verwaltung/bezirksamt/' }] },
-    { id: 'bm-steglitz-zehlendorf', name: 'Steglitz-Zehlendorf', level: 'bezirk', representatives: [{ name: 'Maren Schellenberg', party: 'Grüne', role: 'Bezirksbürgermeisterin', profileUrl: 'https://www.berlin.de/ba-steglitz-zehlendorf/politik-und-verwaltung/bezirksamt/' }] },
+    { id: 'bm-steglitz-zehlendorf', name: 'Steglitz-Zehlendorf', level: 'bezirk', representatives: [{ name: 'Urban Aykal', party: 'Grüne', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-steglitz-zehlendorf/politik-und-verwaltung/bezirksamt/' }] },
     { id: 'bm-tempelhof-schoeneberg', name: 'Tempelhof-Schöneberg', level: 'bezirk', representatives: [{ name: 'Jörn Oltmann', party: 'Grüne', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-tempelhof-schoeneberg/politik-und-verwaltung/bezirksamt/' }] },
     { id: 'bm-neukoelln', name: 'Neukölln', level: 'bezirk', representatives: [{ name: 'Martin Hikel', party: 'SPD', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-neukoelln/politik-und-verwaltung/bezirksamt/' }] },
-    { id: 'bm-treptow-koepenick', name: 'Treptow-Köpenick', level: 'bezirk', representatives: [{ name: 'Oliver Igel', party: 'SPD', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-treptow-koepenick/politik-und-verwaltung/bezirksamt/' }] },
+    { id: 'bm-treptow-koepenick', name: 'Treptow-Köpenick', level: 'bezirk', representatives: [{ name: 'Guido Filips', party: 'Die Linke', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-treptow-koepenick/politik-und-verwaltung/bezirksamt/' }] },
     { id: 'bm-marzahn-hellersdorf', name: 'Marzahn-Hellersdorf', level: 'bezirk', representatives: [{ name: 'Nadja Zivkovic', party: 'CDU', role: 'Bezirksbürgermeisterin', profileUrl: 'https://www.berlin.de/ba-marzahn-hellersdorf/politik-und-verwaltung/bezirksamt/' }] },
     { id: 'bm-lichtenberg', name: 'Lichtenberg', level: 'bezirk', representatives: [{ name: 'Martin Schaefer', party: 'CDU', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-lichtenberg/politik-und-verwaltung/bezirksamt/' }] },
     { id: 'bm-reinickendorf', name: 'Reinickendorf', level: 'bezirk', representatives: [{ name: 'Sebastian Pieper', party: 'CDU', role: 'Bezirksbürgermeister', profileUrl: 'https://www.berlin.de/ba-reinickendorf/politik-und-verwaltung/bezirksamt/' }] },
