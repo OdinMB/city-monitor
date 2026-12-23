@@ -130,10 +130,30 @@ export function parsePharmaciesFromHtml(html: string, cityId: string): Emergency
 // Ingestion entry point
 // ---------------------------------------------------------------------------
 
-export function createPharmacyIngestion(cache: Cache, db: Db | null = null) {
+/**
+ * Pause before the search page's one retry. Its fetch timed out after 15 s twice in a week
+ * (2026-12-16 18:00 and 2026-12-23 06:00 UTC), failing the job and paging the owner, while
+ * every run before and after worked and the page answers in about a second.
+ */
+const RETRY_DELAY_MS = 30_000;
+
+export interface PharmacyIngestionOptions {
+  retryDelayMs?: number;
+}
+
+export function createPharmacyIngestion(cache: Cache, db: Db | null = null, options: PharmacyIngestionOptions = {}) {
+  const { retryDelayMs = RETRY_DELAY_MS } = options;
   return async function ingestPharmacies(): Promise<void> {
-    // Fetch form tokens once — they are site-wide, not city-specific
-    const tokens = await fetchFormTokens();
+    // Fetch form tokens once — they are site-wide, not city-specific. A throw (timeout, network)
+    // is retried once; only a second one fails the job.
+    let tokens: FormTokens | null;
+    try {
+      tokens = await fetchFormTokens();
+    } catch (err) {
+      log.warn(`aponet.de search page failed, retrying in ${Math.round(retryDelayMs / 1000)} s: ${err instanceof Error ? err.message : String(err)}`);
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      tokens = await fetchFormTokens();
+    }
     if (!tokens) return;
 
     const cities = getActiveCities();

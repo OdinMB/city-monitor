@@ -113,7 +113,7 @@ What keeps it down:
 | `ingest-safety` | `*/10 * * * *` | Police RSS |
 | `ingest-nina` | `*/5 * * * *` | NINA civil protection warnings |
 | `ingest-aq-grid` | `*/30 * * * *` | WAQI stations + Sensor.Community (PM→EAQI) grid; caches both, stores only the Sensor.Community points (WAQI terms, see weather.md) |
-| `ingest-pharmacies` | `0 */6 * * *` | aponet.de emergency pharmacies |
+| `ingest-pharmacies` | `0 */6 * * *` | aponet.de emergency pharmacies (a failed search-page fetch is retried once after 30 s) |
 | `ingest-traffic` | `0 1,5-21 * * *` | TomTom traffic incidents, hourly 05–21 UTC plus 01 UTC: TomTom's free tier is 2,500 Traffic Incidents requests a month (was every 5 min until 2026-12-09, which used the month up within days); cache TTL and freshness max age 5 h (`TRAFFIC_SCHEDULE` and its notes in `ingest-traffic.ts`) |
 | `ingest-construction` | `*/30 * * * *` | Roadworks by provider: VIZ Berlin, Hamburg OGC API, Köln WFS, München WFS ([roadworks.md](roadworks.md)) |
 | `ingest-water-levels` | `*/15 * * * *` | PEGELONLINE river gauge stations |

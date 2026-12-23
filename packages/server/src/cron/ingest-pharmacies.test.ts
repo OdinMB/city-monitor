@@ -365,4 +365,28 @@ describe('createPharmacyIngestion', () => {
     expect(searched).toEqual(['80331']);
     expect(cache.get(CK.pharmacies('muenchen'))).toHaveLength(1);
   });
+
+  it('retries the search page once after a timeout instead of failing the job', async () => {
+    vi.stubEnv('ACTIVE_CITIES', 'berlin');
+    let pageCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      if (init?.method === 'POST') return new Response(SINGLE_PHARMACY_HTML, { status: 200 });
+      pageCalls++;
+      if (pageCalls === 1) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      return new Response(FORM_HTML, { status: 200 });
+    });
+    const cache = createCache();
+
+    await createPharmacyIngestion(cache, null, { retryDelayMs: 0 })();
+
+    expect(pageCalls).toBe(2);
+    expect(cache.get(CK.pharmacies('berlin'))).toHaveLength(1);
+  });
+
+  it('fails the job when the search page times out twice', async () => {
+    vi.stubEnv('ACTIVE_CITIES', 'berlin');
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+
+    await expect(createPharmacyIngestion(createCache(), null, { retryDelayMs: 0 })()).rejects.toThrow('timeout');
+  });
 });
