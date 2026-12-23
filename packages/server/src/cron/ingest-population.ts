@@ -12,7 +12,7 @@ import {
   extractEwrSnapshotDate, hamburgStadtteileUrl, parseEwrSchluessel, parseEwrT2Sheet, parseHamburgStadtteile,
   parseKoelnPopulation, parseMuenchenPopulation, type PopulationData,
 } from '../lib/population-parsers.js';
-import { fetchIndikatorCsv } from '../lib/muenchen-indikatorenatlas.js';
+import { fetchIndikatorCsvs } from '../lib/muenchen-indikatorenatlas.js';
 
 const log = createLogger('ingest-population');
 
@@ -118,11 +118,10 @@ async function fetchPopulation(
     }
     case 'muenchen-indikatorenatlas': {
       const get = (url: string) => fetchOk(city.id, url);
-      const [ages, foreign] = await Promise.all([
-        fetchIndikatorCsv(source.ckanApi, source.datasets.ageGroups, get),
-        fetchIndikatorCsv(source.ckanApi, source.datasets.foreign, get),
-      ]);
-      if (ages === null || foreign === null) return null;
+      // One at a time: the portal resets parallel downloads
+      const texts = await fetchIndikatorCsvs(source.ckanApi, [source.datasets.ageGroups, source.datasets.foreign], get);
+      if (!texts) return null;
+      const [ages, foreign] = texts as [string, string];
       return { data: parseMuenchenPopulation(ages, foreign), shapes: await loadAreaOutlines(source.outlines) };
     }
   }

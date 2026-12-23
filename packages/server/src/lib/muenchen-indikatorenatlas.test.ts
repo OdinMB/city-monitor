@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ckanPackageUrl, csvResourceUrl, districtRows, fetchIndikatorCsv, parseIndikatorCsv } from './muenchen-indikatorenatlas.js';
+import { ckanPackageUrl, csvResourceUrl, districtRows, fetchIndikatorCsv, fetchIndikatorCsvs, parseIndikatorCsv } from './muenchen-indikatorenatlas.js';
 
 /** Recorded on 2026-11-02 and trimmed (see social-atlas-parsers.test.ts). */
 const fixture = (name: string) => readFileSync(new URL(`./social-atlas-fixtures/${name}`, import.meta.url), 'utf8');
@@ -56,5 +56,51 @@ describe('CKAN lookup', () => {
     await expect(fetchIndikatorCsv('x', 'd', async () => null)).resolves.toBeNull();
     const noCsv = async () => new Response(JSON.stringify({ result: { resources: [] } }));
     await expect(fetchIndikatorCsv('x', 'd', noCsv)).rejects.toThrow(/lists no CSV/);
+  });
+
+  /** What undici throws when the portal resets the connection (Render logs, December 2026). */
+  const reset = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+
+  it('tries a request again once after the portal resets the connection', async () => {
+    let failed = false;
+    const get = vi.fn(async (url: string) => {
+      if (!url.includes('package_show') && !failed) { failed = true; throw reset(); }
+      return url.includes('package_show') ? new Response(JSON.stringify(pkg)) : new Response('csv');
+    });
+    await expect(fetchIndikatorCsv('x', 'd', get, 0)).resolves.toBe('csv');
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up after the second reset, and does not retry other errors', async () => {
+    const alwaysReset = vi.fn(async () => { throw reset(); });
+    await expect(fetchIndikatorCsv('x', 'd', alwaysReset, 0)).rejects.toThrow('fetch failed');
+    expect(alwaysReset).toHaveBeenCalledTimes(2);
+    const broken = vi.fn(async () => { throw new SyntaxError('bad'); });
+    await expect(fetchIndikatorCsv('x', 'd', broken, 0)).rejects.toThrow('bad');
+    expect(broken).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('fetchIndikatorCsvs', () => {
+  it('fetches the datasets one after another, never two at once', async () => {
+    let inFlight = 0;
+    let most = 0;
+    const get = async (url: string) => {
+      inFlight++;
+      most = Math.max(most, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return url.includes('package_show')
+        ? new Response(JSON.stringify({ result: { resources: [{ format: 'CSV', url: `csv-${url.split('id=')[1]}` }] } }))
+        : new Response(url);
+    };
+    await expect(fetchIndikatorCsvs('x', ['a', 'b', 'c'], get, 0)).resolves.toEqual(['csv-a', 'csv-b', 'csv-c']);
+    expect(most).toBe(1);
+  });
+
+  it('gives null as soon as one dataset fails, without fetching the rest', async () => {
+    const get = vi.fn(async () => null);
+    await expect(fetchIndikatorCsvs('x', ['a', 'b'], get, 0)).resolves.toBeNull();
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });
