@@ -7,7 +7,7 @@ import { createLogger } from '../lib/logger.js';
 import { CK } from '../lib/cache-keys.js';
 import { loadAreaOutlines } from '../lib/area-outlines.js';
 import { readSheets } from '../lib/xlsx.js';
-import { fetchIndikatorCsv } from '../lib/muenchen-indikatorenatlas.js';
+import { fetchIndikatorCsvs } from '../lib/muenchen-indikatorenatlas.js';
 import {
   mssLayerNames, parseHamburgSozialmonitoring, parseKoelnSocialAtlas, parseMss, parseMuenchenSocialAtlas,
   SOCIAL_ATLAS_METRICS, type MuenchenSocialCsvs, type SocialAtlasArea,
@@ -92,11 +92,12 @@ async function fetchAreas(cityId: string, source: SocialAtlasSource): Promise<So
       return parseHamburgSozialmonitoring(indexSheet, indicatorSheet);
     }
     case 'muenchen-indikatorenatlas': {
-      // One dataset per indicator; a failed one fails the run, so no slot silently goes blank.
+      // One dataset per indicator, one at a time (the portal resets parallel downloads);
+      // a failed one fails the run, so no slot silently goes blank.
       const metrics = SOCIAL_ATLAS_METRICS[source.provider];
-      const texts = await Promise.all(metrics.map((m) =>
-        fetchIndikatorCsv(source.ckanApi, source.datasets[m], (url) => fetchOk(cityId, url, `Indikatorenatlas ${m}`))));
-      if (texts.some((t) => t === null)) return null;
+      const texts = await fetchIndikatorCsvs(source.ckanApi, metrics.map((m) => source.datasets[m]),
+        (url) => fetchOk(cityId, url, 'Indikatorenatlas'));
+      if (!texts) return null;
       const csvs = Object.fromEntries(metrics.map((m, i) => [m, texts[i]!])) as MuenchenSocialCsvs;
       return parseMuenchenSocialAtlas(csvs, source.year);
     }

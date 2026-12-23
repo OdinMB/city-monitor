@@ -37,6 +37,32 @@ export function csvResourceUrl(packageJson: unknown): string | null {
   return csv ? (csv.url as string) : null;
 }
 
+type Get = (url: string) => Promise<Response | null>;
+
+/** Pause before trying a reset request again. */
+export const RESET_RETRY_DELAY_MS = 2000;
+
+/** fetch()'s "fetch failed", whatever the cause: a reset, a closed socket, a refused connection. */
+function isConnectionFailure(err: unknown): boolean {
+  return err instanceof TypeError && err.message === 'fetch failed';
+}
+
+/**
+ * The portal's firewall resets downloads that arrive together, and now and
+ * then a single one (Render logs, December 2026: ECONNRESET and "other side
+ * closed" within 10 ms, while the same files loaded fine one at a time). So a
+ * request whose connection fails is tried once more after a pause.
+ */
+async function getWithRetry(get: Get, url: string, retryDelayMs: number): Promise<Response | null> {
+  try {
+    return await get(url);
+  } catch (err) {
+    if (!isConnectionFailure(err)) throw err;
+    await new Promise((r) => setTimeout(r, retryDelayMs));
+    return get(url);
+  }
+}
+
 /**
  * The current CSV of a dataset: `package_show`, then its CSV resource. `get`
  * is the job's fetch, which logs and returns null for a failed response; null
@@ -45,14 +71,34 @@ export function csvResourceUrl(packageJson: unknown): string | null {
 export async function fetchIndikatorCsv(
   ckanApi: string,
   dataset: string,
-  get: (url: string) => Promise<Response | null>,
+  get: Get,
+  retryDelayMs = RESET_RETRY_DELAY_MS,
 ): Promise<string | null> {
-  const pkg = await get(ckanPackageUrl(ckanApi, dataset));
+  const pkg = await getWithRetry(get, ckanPackageUrl(ckanApi, dataset), retryDelayMs);
   if (!pkg) return null;
   const url = csvResourceUrl(await pkg.json());
   if (!url) throw new Error(`München Indikatorenatlas: dataset ${dataset} lists no CSV`);
-  const csv = await get(url);
+  const csv = await getWithRetry(get, url, retryDelayMs);
   return csv ? csv.text() : null;
+}
+
+/**
+ * The CSVs of several datasets, fetched one after another: the portal resets
+ * parallel downloads (see `getWithRetry`). Null as soon as one fails.
+ */
+export async function fetchIndikatorCsvs(
+  ckanApi: string,
+  datasets: string[],
+  get: Get,
+  retryDelayMs = RESET_RETRY_DELAY_MS,
+): Promise<string[] | null> {
+  const texts: string[] = [];
+  for (const dataset of datasets) {
+    const text = await fetchIndikatorCsv(ckanApi, dataset, get, retryDelayMs);
+    if (text === null) return null;
+    texts.push(text);
+  }
+  return texts;
 }
 
 /** Split one CSV line on commas outside double quotes; `""` inside quotes is a quote. */
