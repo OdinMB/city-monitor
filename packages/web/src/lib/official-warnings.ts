@@ -4,9 +4,11 @@ import { cityDate, formatCityClock } from './city-time.js';
 
 /**
  * Official warnings as the dashboard shows them, whoever issued them: civil
- * protection through NINA (the banner) and the weather service DWD (the
- * weather tile, its header chip and popover). Each maps to one shape, ranked
- * and coloured by one level table, with one wording of when it ends.
+ * protection through NINA and the weather service DWD. The banner above the
+ * map holds every civil-protection warning and DWD's severe and extreme ones
+ * (`bannerWarnings`); the weather tile, its header chip and popover hold all
+ * of DWD's. Each maps to one shape, ranked and coloured by one level table,
+ * with one wording of when it ends.
  *
  * Which warnings are in force stays with each source: the server lists only
  * NINA warnings in force, and DWD's are filtered on the client with a grace
@@ -35,12 +37,12 @@ export interface OfficialWarning {
   instruction?: string;
   /** The warning is lifted (NINA's message type Cancel). */
   allClear: boolean;
-  /** The key a dismissal is stored under, or null where the source's warnings cannot be dismissed. */
-  dismissalKey: string | null;
+  /**
+   * The key a dismissal is stored under. It names one version of the warning,
+   * so a dismissed warning shows again once it is updated.
+   */
+  dismissalKey: string;
 }
-
-/** A warning that can be dismissed: NINA's. */
-export type DismissibleWarning = OfficialWarning & { dismissalKey: string };
 
 const RANK: Record<WarningLevel, number> = { unknown: 0, minor: 1, moderate: 2, severe: 3, extreme: 4 };
 
@@ -108,7 +110,7 @@ const NINA_LEVELS: ReadonlySet<string> = new Set(['minor', 'moderate', 'severe',
  * is updated, it shows again. An update (type Update) is the current text of
  * its warning, so it counts by its level like any other.
  */
-export function fromNinaWarning(warning: NinaWarning): DismissibleWarning {
+export function fromNinaWarning(warning: NinaWarning): OfficialWarning {
   return {
     source: 'nina',
     sender: warning.source,
@@ -128,8 +130,25 @@ export function weatherWarningLevel(severity: string): WarningLevel {
   return severity === 'moderate' || severity === 'severe' || severity === 'extreme' ? severity : 'unknown';
 }
 
-/** A DWD weather warning. */
+const DWD_KEY_PREFIX = 'dwd:';
+
+/** FNV-1a, 32 bits, as 8 hex digits: a short stable fingerprint of a text. */
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * A DWD weather warning. DWD's warnings come without an id, so a dismissal is
+ * keyed to everything the warning says: once its level, end, headline or text
+ * changes, it shows again.
+ */
 export function fromWeatherAlert(alert: WeatherAlert): OfficialWarning {
+  const version = JSON.stringify([alert.severity, alert.headline, alert.validUntil, alert.description]);
   return {
     source: 'dwd',
     sender: 'dwd',
@@ -139,8 +158,33 @@ export function fromWeatherAlert(alert: WeatherAlert): OfficialWarning {
     headline: alert.headline,
     description: alert.description,
     allClear: false,
-    dismissalKey: null,
+    dismissalKey: `${DWD_KEY_PREFIX}${fingerprint(version)}`,
   };
+}
+
+/** Whose warning a dismissal key names: a DWD key starts with `dwd:`, a NINA key is `<id>@<version>`. */
+export function dismissalKeySource(key: string): OfficialWarning['source'] {
+  return key.startsWith(DWD_KEY_PREFIX) ? 'dwd' : 'nina';
+}
+
+/**
+ * The warnings the banner above the map shows: every civil-protection warning
+ * and the weather warnings in force at the severe and extreme levels, the most
+ * serious first. Within a level civil protection comes before the weather,
+ * each in the order it was served, and an all-clear after the warnings in
+ * force. NINA leaves out DWD's warnings when it ingests; should one still
+ * carry a copy (sender DWD, same headline), only the weather warning shows.
+ */
+export function bannerWarnings(nina: readonly NinaWarning[], weatherInForce: readonly WeatherAlert[]): OfficialWarning[] {
+  const weatherHeadlines = new Set(weatherInForce.map((alert) => alert.headline));
+  const civil = nina
+    .filter((warning) => !(warning.source === 'dwd' && weatherHeadlines.has(warning.headline)))
+    .map(fromNinaWarning);
+  const weather = weatherInForce.map(fromWeatherAlert).filter(isUrgent);
+  // Array.prototype.sort is stable, so equal warnings keep the order above.
+  return [...civil, ...weather].sort(
+    (a, b) => RANK[b.level] - RANK[a.level] || Number(a.allClear) - Number(b.allClear),
+  );
 }
 
 /** The instant a warning ends, or NaN when `validUntil` is empty (no end) or unreadable. */

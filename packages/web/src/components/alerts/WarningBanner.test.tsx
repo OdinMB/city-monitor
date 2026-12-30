@@ -7,9 +7,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import i18n from 'i18next';
-import type { NinaWarning } from '@city-monitor/shared';
+import type { NinaWarning, WeatherAlert, WeatherData } from '@city-monitor/shared';
 import { CityProvider } from '../../hooks/CityProvider.js';
-import { NinaBanner } from './NinaBanner.js';
+import { WarningBanner } from './WarningBanner.js';
 
 // Hamburg is configured but not active; let it render here, for switching cities.
 vi.mock('../../config/index.js', async (importOriginal) => {
@@ -42,6 +42,21 @@ const severe: NinaWarning = {
   instruction: 'Meiden Sie den Aufenthalt im Freien.',
 };
 
+/** DWD's warnings, as the weather data carries them. */
+const storm: WeatherAlert = {
+  headline: '[Synthetisch] Amtliche UNWETTERWARNUNG vor ORKANBÖEN',
+  severity: 'severe',
+  description: 'Synthetische Wetterwarnung für die lokale Entwicklung.',
+  validUntil: '',
+};
+
+const gusts: WeatherAlert = {
+  headline: '[Synthetisch] Amtliche WARNUNG vor STURMBÖEN',
+  severity: 'moderate',
+  description: 'Synthetische Wetterwarnung für die lokale Entwicklung.',
+  validUntil: '',
+};
+
 const KEY = 'nina-dismissed';
 
 function stored(): unknown {
@@ -49,9 +64,13 @@ function stored(): unknown {
   return raw === null ? null : JSON.parse(raw);
 }
 
-function setup(warnings: NinaWarning[] | undefined) {
+const weatherWith = (alerts: WeatherAlert[]) => ({ data: { alerts } as WeatherData, fetchedAt: new Date().toISOString() });
+
+/** The banner on civil-protection `warnings` and DWD `alerts`; either still loading while undefined. */
+function setup(warnings: NinaWarning[] | undefined, alerts?: WeatherAlert[]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   if (warnings) queryClient.setQueryData(['nina', 'berlin'], { data: warnings, fetchedAt: new Date().toISOString() });
+  if (alerts) queryClient.setQueryData(['weather', 'berlin'], weatherWith(alerts));
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
@@ -59,17 +78,22 @@ function setup(warnings: NinaWarning[] | undefined) {
       </MemoryRouter>
     </QueryClientProvider>
   );
-  const view = render(<NinaBanner />, { wrapper });
+  const view = render(<WarningBanner />, { wrapper });
   // React Query tells its observers in a later task, so let act wait for one.
   const serve = (next: NinaWarning[]) =>
     act(async () => {
       queryClient.setQueryData(['nina', 'berlin'], { data: next, fetchedAt: new Date().toISOString() });
       await new Promise((done) => setTimeout(done, 0));
     });
-  return { ...view, serve };
+  const serveWeather = (next: WeatherAlert[]) =>
+    act(async () => {
+      queryClient.setQueryData(['weather', 'berlin'], weatherWith(next));
+      await new Promise((done) => setTimeout(done, 0));
+    });
+  return { ...view, serve, serveWeather };
 }
 
-describe('NinaBanner', () => {
+describe('WarningBanner', () => {
   beforeEach(() => {
     localStorage.clear();
     // Keep the query on the data each test sets: a refetch would replace it.
@@ -168,7 +192,7 @@ describe('NinaBanner', () => {
       const page = (cityId: string) => (
         <QueryClientProvider client={queryClient}>
           <MemoryRouter>
-            <CityProvider cityId={cityId}><NinaBanner /></CityProvider>
+            <CityProvider cityId={cityId}><WarningBanner /></CityProvider>
           </MemoryRouter>
         </QueryClientProvider>
       );
@@ -317,17 +341,17 @@ describe('NinaBanner', () => {
     ] as const)('colours a %s warning with its colour role and icon', (severity, role, icon) => {
       const { container } = setup([{ ...moderate, severity }]);
 
-      const card = container.querySelector('.nina-warning')!;
+      const card = container.querySelector('.warning-card')!;
       expect(card.classList.contains(role), card.className).toBe(true);
       expect(card.querySelector('[aria-hidden="true"]')?.textContent).toBe(icon);
     });
 
-    it('keeps the order the warnings are served in', () => {
+    it('puts the most serious warning first', () => {
       const { container } = setup([moderate, severe]);
 
-      const cards = [...container.querySelectorAll('.nina-warning')];
-      expect(cards.map((card) => card.textContent?.includes(moderate.headline))).toEqual([true, false]);
-      expect(cards[1].textContent).toContain(severe.headline);
+      const cards = [...container.querySelectorAll('.warning-card')];
+      expect(cards.map((card) => card.textContent?.includes(severe.headline))).toEqual([true, false]);
+      expect(cards[1].textContent).toContain(moderate.headline);
     });
 
     it('names the sender and severity of an urgent warning under its headline', () => {
@@ -346,8 +370,121 @@ describe('NinaBanner', () => {
     });
   });
 
+  describe('weather warnings (DWD)', () => {
+    const extreme: WeatherAlert = { ...storm, severity: 'extreme', headline: '[Synthetisch] Amtliche WARNUNG vor EXTREMEM UNWETTER' };
+
+    it('shows the severe and extreme weather warnings in force, not the moderate or ended ones', () => {
+      const ended: WeatherAlert = { ...storm, headline: '[Synthetisch] Amtliche UNWETTERWARNUNG vor GEWITTER', validUntil: new Date(Date.now() - 3_600_000).toISOString() };
+      setup([], [storm, gusts, extreme, ended]);
+
+      expect(screen.getByText(storm.headline)).toBeTruthy();
+      expect(screen.getByText(extreme.headline)).toBeTruthy();
+      expect(screen.queryByText(gusts.headline)).toBeNull();
+      expect(screen.queryByText(ended.headline)).toBeNull();
+    });
+
+    it('renders nothing for a moderate weather warning alone', () => {
+      const { container } = setup([], [gusts]);
+
+      expect(container.innerHTML).toBe('');
+    });
+
+    it('shows a severe weather warning as a severe civil-protection one: an alert in the same colours, its text in view', () => {
+      const { container } = setup([], [storm]);
+
+      const card = container.querySelector('.warning-card')!;
+      expect(card.classList.contains('alert-severe'), card.className).toBe(true);
+      expect(card.getAttribute('role')).toBe('alert');
+      expect(screen.getByText(storm.description)).toBeTruthy();
+      expect(screen.getByRole('button', { name: `Hide details: ${storm.headline}` }).getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('colours an extreme weather warning as an extreme civil-protection one', () => {
+      const { container } = setup([], [extreme]);
+
+      expect(container.querySelector('.warning-card')!.classList.contains('alert-extreme')).toBe(true);
+    });
+
+    it('names the weather service, the level and the end under the headline', () => {
+      setup([], [storm]);
+
+      expect(screen.getByText('Deutscher Wetterdienst · Severe weather warning · Until further notice · Official text in German')).toBeTruthy();
+    });
+
+    it('says when it ends, on the city clock', () => {
+      setup([], [{ ...storm, validUntil: new Date(Date.now() + 2 * 3_600_000).toISOString() }]);
+
+      expect(screen.getByText(/^Deutscher Wetterdienst · Severe weather warning · Until .*\d\d:\d\d · Official text in German$/)).toBeTruthy();
+    });
+
+    it.each([
+      ['de', 'Deutscher Wetterdienst · Unwetterwarnung · Bis auf Weiteres'],
+      ['tr', 'Deutscher Wetterdienst · Şiddetli hava uyarısı · İkinci bir duyuruya kadar · Almanca resmî metin'],
+      ['ar', 'هيئة الأرصاد الجوية الألمانية (DWD) · تحذير من طقس شديد · حتى إشعار آخر · النص الرسمي بالألمانية'],
+    ])('says so in %s, and keeps the headline as issued', async (lng, meta) => {
+      await i18n.changeLanguage(lng);
+      setup([], [storm]);
+
+      expect(screen.getByText(meta)).toBeTruthy();
+      expect(screen.getByText(storm.headline).getAttribute('lang')).toBe('de');
+    });
+
+    it('puts an extreme weather warning above a severe civil-protection one, and a severe one below it', () => {
+      const { container } = setup([severe, moderate], [storm, extreme]);
+
+      const cards = [...container.querySelectorAll('.warning-card')];
+      expect(cards.map((card) => [extreme.headline, severe.headline, storm.headline, moderate.headline].findIndex((h) => card.textContent?.includes(h)))).toEqual([0, 1, 2, 3]);
+    });
+
+    it('dismisses a weather warning and remembers it, for this city', () => {
+      setup([], [storm]);
+
+      fireEvent.click(screen.getByRole('button', { name: `Dismiss: ${storm.headline}` }));
+
+      expect(screen.queryByText(storm.headline)).toBeNull();
+      expect(stored()).toEqual({ berlin: [expect.stringMatching(/^dwd:/)] });
+    });
+
+    it('keeps a dismissed weather warning hidden on the next visit', () => {
+      const first = setup([], [storm]);
+      fireEvent.click(screen.getByRole('button', { name: `Dismiss: ${storm.headline}` }));
+      first.unmount();
+
+      setup([], [storm]);
+
+      expect(screen.queryByText(storm.headline)).toBeNull();
+    });
+
+    it.each([
+      ['its level rises', { severity: 'extreme' }],
+      ['it is reissued with a new end', { validUntil: new Date(Date.now() + 6 * 3_600_000).toISOString() }],
+    ])('shows a dismissed weather warning again when %s', async (_change, patch) => {
+      const { serveWeather } = setup([], [storm]);
+      fireEvent.click(screen.getByRole('button', { name: `Dismiss: ${storm.headline}` }));
+      expect(screen.queryByText(storm.headline)).toBeNull();
+
+      await serveWeather([{ ...storm, ...patch }]);
+
+      expect(screen.getByText(storm.headline)).toBeTruthy();
+    });
+
+    it('keeps weather dismissals while the weather loads, and forgets them once it no longer lists them', async () => {
+      const first = setup([moderate], [storm]);
+      fireEvent.click(screen.getByRole('button', { name: `Dismiss: ${storm.headline}` }));
+      const [dwdKey] = (stored() as { berlin: string[] }).berlin;
+      first.unmount();
+
+      // The civil-protection list is in, the weather is not yet.
+      const { serveWeather } = setup([moderate]);
+      expect(stored()).toEqual({ berlin: [dwdKey] });
+
+      await serveWeather([gusts]);
+      expect(stored()).toBeNull();
+    });
+  });
+
   it('renders nothing when there are no warnings', () => {
-    const { container } = setup([]);
+    const { container } = setup([], []);
 
     expect(container.innerHTML).toBe('');
   });
@@ -355,10 +492,10 @@ describe('NinaBanner', () => {
   it('rings focused controls in the banner text colour, not the accent', () => {
     // jsdom applies no stylesheet, so check the class and the rule it relies on.
     const { container } = setup([moderate]);
-    expect(container.querySelector('.nina-warning')).toBeTruthy();
+    expect(container.querySelector('.warning-card')).toBeTruthy();
 
     const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../globals.css'), 'utf8');
-    const rule = css.match(/\.nina-warning button:focus-visible \{[^}]*\}/)?.[0] ?? '';
+    const rule = css.match(/\.warning-card button:focus-visible \{[^}]*\}/)?.[0] ?? '';
     expect(rule).toContain('outline-color: currentColor;');
   });
 });

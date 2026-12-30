@@ -120,7 +120,7 @@ interface CityEvent {
 
 2. **API** (`packages/server/src/routes/nina.ts`) — `GET /api/:city/nina` returns the cached list, falls back to the newest `bbk-nina` row (`loadNinaWarnings`, refused once over 3 h old), then `[]`. Non-German cities always get `[]`. The bootstrap's `nina` slot is the same cache entry.
 
-3. **Frontend** — `NinaBanner` above the dashboard and the map's warning areas ([frontend.md](frontend.md)).
+3. **Frontend** — `WarningBanner` above the dashboard (with DWD's severe and extreme weather warnings) and the map's warning areas ([frontend.md](frontend.md)).
 
 ### Ended warnings, and found nothing vs. failed
 

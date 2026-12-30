@@ -1160,7 +1160,8 @@
     "hideInstruction": "إخفاء ما يجب فعله: {{headline}}",
     "showDetails": "عرض التفاصيل: {{headline}}",
     "hideDetails": "إخفاء التفاصيل: {{headline}}",
-    "officialGerman": "النص الرسمي بالألمانية"
+    "officialGerman": "النص الرسمي بالألمانية",
+    "dwd": "هيئة الأرصاد الجوية الألمانية (DWD)"
   },
   "support": {
     "title": "ادعمنا",

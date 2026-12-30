@@ -1113,7 +1113,8 @@
     "hideInstruction": "Handlungsempfehlungen ausblenden: {{headline}}",
     "showDetails": "Details anzeigen: {{headline}}",
     "hideDetails": "Details ausblenden: {{headline}}",
-    "officialGerman": "Amtlicher Text auf Deutsch"
+    "officialGerman": "Amtlicher Text auf Deutsch",
+    "dwd": "Deutscher Wetterdienst"
   },
   "support": {
     "title": "Unterstütze uns",

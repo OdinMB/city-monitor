@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import i18n from 'i18next';
-import type { CityFeature, NinaWarning, WebCityConfig } from '@city-monitor/shared';
+import type { CityFeature, NinaWarning, WeatherAlert, WeatherData, WebCityConfig } from '@city-monitor/shared';
 import { CityProvider } from '../../hooks/CityProvider.js';
 import { CityContext } from '../../hooks/CityContext.js';
 import { berlin } from '../../config/cities/berlin.js';
@@ -42,9 +42,26 @@ const longSevere: NinaWarning = {
   description: 'Synthetische Warnung für die lokale Entwicklung. Es besteht keine Gefahr. '.repeat(12).trim(),
 };
 
-function createWrapper(warnings: NinaWarning[]) {
+/** A severe DWD weather warning, which joins the civil-protection ones above the map. */
+const storm: WeatherAlert = {
+  headline: '[Synthetisch] Amtliche UNWETTERWARNUNG vor ORKANBÖEN',
+  severity: 'severe',
+  description: 'Synthetische Wetterwarnung für die lokale Entwicklung.',
+  validUntil: '',
+};
+
+function createWrapper(warnings: NinaWarning[], alerts?: WeatherAlert[]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(['nina', 'berlin'], { data: warnings, fetchedAt: new Date().toISOString() });
+  if (alerts) {
+    const weather: WeatherData = {
+      current: { temp: 12.5, feelsLike: 10.2, humidity: 65, precipitation: 0, weatherCode: 3, windSpeed: 15.3, windDirection: 240 },
+      hourly: [],
+      daily: [],
+      alerts,
+    };
+    queryClient.setQueryData(['weather', 'berlin'], { data: weather, fetchedAt: new Date().toISOString() });
+  }
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
@@ -91,9 +108,19 @@ describe('CommandLayout warnings', { timeout: 30_000 }, () => {
     setViewport(width);
     const { container } = render(<CommandLayout />, { wrapper: createWrapper([severe, minor]) });
 
-    const cards = container.querySelectorAll('.nina-warning');
+    const cards = container.querySelectorAll('.warning-card');
     expect(cards).toHaveLength(2);
     // The layer drawer's handle sits on the map.
+    const onMap = screen.getByRole('button', { name: 'Toggle layers panel' });
+    for (const card of cards) expect(follows(card, onMap)).toBe(true);
+  });
+
+  it.each(['phone', 'tablet'] as const)('puts a severe weather warning above the map with them on a %s, once', (width) => {
+    setViewport(width);
+    const { container } = render(<CommandLayout />, { wrapper: createWrapper([severe], [storm]) });
+
+    const cards = [...container.querySelectorAll('.warning-card')];
+    expect(cards.map((card) => card.textContent?.includes(storm.headline))).toEqual([false, true]);
     const onMap = screen.getByRole('button', { name: 'Toggle layers panel' });
     for (const card of cards) expect(follows(card, onMap)).toBe(true);
   });
@@ -104,7 +131,7 @@ describe('CommandLayout warnings', { timeout: 30_000 }, () => {
     const { container } = render(<CommandLayout />, { wrapper: createWrapper([longSevere, severe]) });
 
     const slot = container.querySelector<HTMLElement>('.hero-warnings')!;
-    expect(slot.querySelectorAll('.nina-warning')).toHaveLength(2);
+    expect(slot.querySelectorAll('.warning-card')).toHaveLength(2);
     expect(screen.getByText(longSevere.description!)).toBeTruthy();
     const classes = slot.className.split(/\s+/);
     // A ceiling (55% of the hero with the ticker clearance), and scrolling beyond it.
@@ -174,7 +201,7 @@ describe('CommandLayout warnings', { timeout: 30_000 }, () => {
     setViewport('phone');
     const { container } = render(<CommandLayout />, { wrapper: createWrapper([severe]) });
 
-    const card = container.querySelector('.nina-warning')!;
+    const card = container.querySelector('.warning-card')!;
     const hero = container.querySelector('.h-hero')!;
     expect(follows(card, hero)).toBe(true);
   });
@@ -183,7 +210,7 @@ describe('CommandLayout warnings', { timeout: 30_000 }, () => {
     setViewport(width);
     const { container } = render(<CommandLayout />, { wrapper: createWrapper([]) });
 
-    expect(container.querySelector('.nina-warning')).toBeNull();
+    expect(container.querySelector('.warning-card')).toBeNull();
     // The slot the warnings would fill is empty, so `empty:hidden` takes it out.
     const onMap = screen.getByRole('button', { name: 'Toggle layers panel' });
     const slots = [...container.querySelectorAll('.empty\\:hidden')].filter((el) => follows(el, onMap));
