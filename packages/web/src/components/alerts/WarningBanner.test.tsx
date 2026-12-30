@@ -93,6 +93,23 @@ function setup(warnings: NinaWarning[] | undefined, alerts?: WeatherAlert[]) {
   return { ...view, serve, serveWeather };
 }
 
+/** useIsDesktop() asks for (min-width: 640px): true from tablet width up. */
+function setViewport(width: 'phone' | 'tablet') {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: width === 'tablet' && query === '(min-width: 640px)',
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList,
+  );
+}
+
 describe('WarningBanner', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -105,6 +122,56 @@ describe('WarningBanner', () => {
     cleanup();
     vi.restoreAllMocks();
     await i18n.changeLanguage('en');
+  });
+
+  describe('several urgent warnings', () => {
+    const extremeStorm: WeatherAlert = { ...storm, severity: 'extreme', headline: '[Synthetisch] Amtliche WARNUNG vor EXTREMEM UNWETTER', description: 'Extreme Böen.' };
+
+    it('opens only the most serious one on a phone, and keeps the others to their headline and source line', () => {
+      setViewport('phone');
+      setup([severe], [storm, extremeStorm]);
+
+      expect(screen.getByRole('button', { name: `Hide details: ${extremeStorm.headline}` }).getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByText(extremeStorm.description)).toBeTruthy();
+
+      expect(screen.getByRole('button', { name: `Show what to do: ${severe.headline}` }).getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByText(severe.instruction!)).toBeNull();
+      expect(screen.getByRole('button', { name: `Show details: ${storm.headline}` }).getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByText(storm.description)).toBeNull();
+
+      // Collapsed, each still shows its headline, sender, level and end, and is still announced.
+      expect(screen.getByText(severe.headline)).toBeTruthy();
+      expect(screen.getByText('MOWAS · Severe · Official text in German')).toBeTruthy();
+      expect(screen.getByText(storm.headline)).toBeTruthy();
+      expect(screen.getByText('Deutscher Wetterdienst · Severe weather warning · Until further notice · Official text in German')).toBeTruthy();
+      expect(screen.getAllByRole('alert')).toHaveLength(3);
+    });
+
+    it('opens a collapsed one on a phone when asked', () => {
+      setViewport('phone');
+      setup([severe], [extremeStorm]);
+
+      fireEvent.click(screen.getByRole('button', { name: `Show what to do: ${severe.headline}` }));
+
+      expect(screen.getByText(severe.instruction!)).toBeTruthy();
+    });
+
+    it('opens the first urgent one on a phone even when a compact one comes first', () => {
+      setViewport('phone');
+      // An extreme all-clear ranks above a severe warning but stays compact.
+      setup([{ ...moderate, id: 'mow.cleared', severity: 'extreme', type: 'Cancel' }, severe]);
+
+      expect(screen.getByText(severe.instruction!)).toBeTruthy();
+    });
+
+    it('opens every one from tablet width up', () => {
+      setViewport('tablet');
+      setup([severe], [storm, extremeStorm]);
+
+      expect(screen.getByText(extremeStorm.description)).toBeTruthy();
+      expect(screen.getByText(severe.instruction!)).toBeTruthy();
+      expect(screen.getByText(storm.description)).toBeTruthy();
+    });
   });
 
   describe('dismissing', () => {
