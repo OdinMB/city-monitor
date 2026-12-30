@@ -11,6 +11,7 @@ import { Helmet } from 'react-helmet-async';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageShell } from '../components/layout/PageShell.js';
+import { siteIdentity } from '../site-identity.js';
 import {
   AdminAuthError, adminApi, loadAdminKey, saveAdminKey,
   type AdminAlert, type AdminKindSetting, type AdminPushStatus, type AdminSnooze, type AlertSeverity, type PushPriority,
@@ -305,7 +306,7 @@ export function AdminPage() {
   return (
     <PageShell>
       <Helmet>
-        <title>Admin — City Monitor</title>
+        <title>{`Admin — ${siteIdentity.name}`}</title>
         <meta name="robots" content="noindex, nofollow" />
       </Helmet>
       <div className="space-y-6">

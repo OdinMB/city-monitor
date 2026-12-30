@@ -11,6 +11,7 @@ import { useSetupSession } from './hooks/useSetupSession.js';
 import { Shell } from './components/layout/Shell.js';
 import { CommandLayout } from './components/layout/CommandLayout.js';
 import { getAllCities, getCityConfig, getDefaultCityId } from './config/index.js';
+import { siteIdentity } from './site-identity.js';
 import { CityPickerPage } from './pages/CityPickerPage.js';
 import { ImprintPage } from './pages/ImprintPage.js';
 import { PrivacyPage } from './pages/PrivacyPage.js';
@@ -39,7 +40,7 @@ function Dashboard() {
   useSetupSession(city.id, city.features);
 
   useEffect(() => {
-    document.title = `City Monitor — ${city.name}`;
+    document.title = `${siteIdentity.name} — ${city.name}`;
   }, [city.name]);
 
   return (

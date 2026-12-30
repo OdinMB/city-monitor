@@ -11,7 +11,7 @@ import { isolate } from '../../lib/bidi.js';
 import { defaultView, previewView, shownCustom, type NamedSetup, type SetupView, type SharedSetup } from '../../lib/setup-state.js';
 import { readSharedParams } from '../../lib/setup-link.js';
 import { PRESET_IDS, cityTiles } from '../../lib/tile-setups.js';
-import { SUPPORT_URL } from '../../lib/constants.js';
+import { siteIdentity } from '../../site-identity.js';
 import { berlin } from '../../config/cities/berlin.js';
 import { muenchen } from '../../config/cities/muenchen.js';
 import { MobileLayerDrawer } from '../sidebar/MobileLayerDrawer.js';
@@ -195,7 +195,7 @@ describe('TileSections', () => {
       expect(screen.getAllByRole('region', { name: 'Support Us' })).toHaveLength(1);
       expect(stripAfter()).toBe(sectionHeadings()[0]);
       expect(within(strip()).queryByRole('heading')).toBeNull();
-      expect(within(strip()).getByRole('link', { name: 'Donate $5 to keep it that way' }).getAttribute('href')).toBe(SUPPORT_URL);
+      expect(within(strip()).getByRole('link', { name: 'Donate $5 to keep it that way' }).getAttribute('href')).toBe(siteIdentity.supportUrl);
       expect(within(strip()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['0 Cost', '0 Ads', '0 Tracking']);
     });
 

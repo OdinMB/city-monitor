@@ -1,5 +1,6 @@
 import { type ReactNode, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
+import { siteIdentity } from '../../site-identity.js';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts.js';
 import { cityLayers } from '../../lib/map-layers.js';
 import { useIsDesktop } from '../../hooks/useMediaQuery.js';
@@ -67,7 +68,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {!isPhone && <NewsMarquee />}
       </div>
       <main className="flex-1">
-        <h1 className="sr-only">City Monitor — {city.name}</h1>
+        <h1 className="sr-only">{siteIdentity.name} — {city.name}</h1>
         {children}
       </main>
       <Footer />

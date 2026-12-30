@@ -1,11 +1,11 @@
 {
   "app": {
-    "title": "City Monitor",
+    "title": "{{siteName}}",
     "noscript": "يتطلب هذا الموقع JavaScript.",
     "scrollToDashboard": "الانتقال إلى لوحة المعلومات"
   },
   "cityPicker": {
-    "title": "City Monitor — اختر مدينتك",
+    "title": "{{siteName}} — اختر مدينتك",
     "intro": "لوحات معلومات آنية من البيانات المفتوحة: أخبار وطقس وتحذيرات والمزيد. اختر مدينة لترى ما يجري فيها الآن.",
     "topics_zero": "لا مواضيع",
     "topics_one": "موضوع واحد",
@@ -1254,7 +1254,7 @@
       "change": "تغيير طبقات الخريطة"
     },
     "share": "مشاركة هذا العرض",
-    "shareTitle": "City Monitor {{city}}",
+    "shareTitle": "{{siteName}} {{city}}",
     "copied": "تم نسخ الرابط",
     "copyFailed": "انسخ هذا الرابط",
     "section": {

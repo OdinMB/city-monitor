@@ -1,11 +1,11 @@
 {
   "app": {
-    "title": "City Monitor",
+    "title": "{{siteName}}",
     "noscript": "This site requires JavaScript.",
     "scrollToDashboard": "Scroll to dashboard"
   },
   "cityPicker": {
-    "title": "City Monitor — choose your city",
+    "title": "{{siteName}} — choose your city",
     "intro": "Real-time dashboards from open data: news, weather, warnings and more. Choose a city to see what is happening there now.",
     "topics_one": "{{count}} topic",
     "topics_other": "{{count}} topics",
@@ -1201,7 +1201,7 @@
       "change": "Change map layers"
     },
     "share": "Share this view",
-    "shareTitle": "City Monitor {{city}}",
+    "shareTitle": "{{siteName}} {{city}}",
     "copied": "Link copied",
     "copyFailed": "Copy this link",
     "section": {

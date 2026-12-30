@@ -138,6 +138,11 @@ const SOURCE_FIELD_IN_PAGE_DIRECTION: { file: string; found: string; reason: str
     reason: 'the city name comes from the app config and is written the same in every language',
   },
   {
+    file: 'components/layout/Shell.tsx',
+    found: '{siteIdentity.name}',
+    reason: "the site's name comes from site-identity.ts and is written the same in every language",
+  },
+  {
     file: 'components/layout/CitySwitcher.tsx',
     found: '{city.name}',
     reason: 'the city names in the switcher come from the app config and are written the same in every language',

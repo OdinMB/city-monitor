@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { getAllCities } from '../config/index.js';
 import { PageShell } from '../components/layout/PageShell.js';
 import { ObfuscatedEmail } from '../components/ObfuscatedContact.js';
+import { siteIdentity } from '../site-identity.js';
+import { SIMPLE_ANALYTICS } from '../lib/simple-analytics.js';
 
 interface Service {
   name: string;
@@ -16,15 +18,20 @@ interface Service {
 
 // Every third-party host the browser contacts must be named here. The deployed
 // Content-Security-Policy (render.yaml) and index.html are checked against
-// this list in PrivacyPage.test.tsx.
-const SERVICES: Service[] = [
+// this list in PrivacyPage.test.tsx. Simple Analytics is listed only while the
+// site loads it (`siteIdentity.analytics`).
+const ANALYTICS_SERVICES: Service[] = siteIdentity.analytics === 'simple-analytics' ? [
   {
-    name: 'Simple Analytics',
-    url: 'https://www.simpleanalytics.com/',
-    hosts: ['scripts.simpleanalyticscdn.com', 'queue.simpleanalyticscdn.com'],
+    name: SIMPLE_ANALYTICS.name,
+    url: SIMPLE_ANALYTICS.url,
+    hosts: [...SIMPLE_ANALYTICS.hosts],
     purpose: 'Privacy-friendly analytics',
     data: 'Your browser loads the analytics script and reports page views directly to Simple Analytics servers, which receive your IP address, as with any web request. Simple Analytics says it counts page views without cookies and without storing IP addresses or other personal data. According to Simple Analytics, it is EU-based, GDPR compliant by design, and shares no data with third parties.',
   },
+] : [];
+
+const SERVICES: Service[] = [
+  ...ANALYTICS_SERVICES,
   {
     name: 'Render',
     url: 'https://render.com/',
@@ -102,13 +109,15 @@ const STORED_COOKIES = [
 ];
 
 export function PrivacyPage() {
+  const title = `Privacy Policy — ${siteIdentity.name}`;
+  const description = `Privacy policy for ${siteIdentity.name}. No tracking cookies, no user tracking, privacy-friendly analytics.`;
   return (
     <PageShell>
       <Helmet>
-        <title>Privacy Policy — City Monitor</title>
-        <meta name="description" content="Privacy policy for City Monitor. No tracking cookies, no user tracking, privacy-friendly analytics." />
-        <meta property="og:title" content="Privacy Policy — City Monitor" />
-        <meta property="og:description" content="Privacy policy for City Monitor. No tracking cookies, no user tracking, privacy-friendly analytics." />
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
       </Helmet>
 
       <article className="space-y-10">
@@ -130,18 +139,20 @@ export function PrivacyPage() {
           <h2 className="text-xl font-bold">What We Collect</h2>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="p-5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
-              <h3 className="font-semibold mb-1">Website Analytics</h3>
-              <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-                We use{' '}
-                <a href="https://www.simpleanalytics.com/" target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
-                  Simple Analytics
-                </a>
-                , a privacy-friendly analytics service. According to Simple Analytics, it is
-                EU-based and counts page views without cookies, without storing personal data, and
-                without tracking you across sites. We see aggregate numbers — never individual visitors.
-              </p>
-            </div>
+            {siteIdentity.analytics === 'simple-analytics' && (
+              <div className="p-5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
+                <h3 className="font-semibold mb-1">Website Analytics</h3>
+                <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
+                  We use{' '}
+                  <a href={SIMPLE_ANALYTICS.url} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
+                    {SIMPLE_ANALYTICS.name}
+                  </a>
+                  , a privacy-friendly analytics service. According to Simple Analytics, it is
+                  EU-based and counts page views without cookies, without storing personal data, and
+                  without tracking you across sites. We see aggregate numbers — never individual visitors.
+                </p>
+              </div>
+            )}
             <div className="p-5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
               <h3 className="font-semibold mb-1">Server Logs</h3>
               <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">

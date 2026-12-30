@@ -6,11 +6,12 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { ImprintPage } from './ImprintPage.js';
+import { siteIdentity } from '../site-identity.js';
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 
 describe('ImprintPage', () => {
-  it('serves the profile photo from the site itself', () => {
+  it.skipIf(!siteIdentity.operator.photo)('serves the profile photo from the site itself', () => {
     render(
       <HelmetProvider>
         <MemoryRouter>
@@ -19,7 +20,7 @@ describe('ImprintPage', () => {
       </HelmetProvider>,
     );
 
-    const photo = screen.getByRole('img', { name: 'Odin Mühlenbein' });
+    const photo = screen.getByRole('img', { name: siteIdentity.operator.name });
     const src = photo.getAttribute('src') ?? '';
     // A same-origin path is covered by the CSP's img-src 'self'; an external
     // host would be blocked unless render.yaml allows it.
