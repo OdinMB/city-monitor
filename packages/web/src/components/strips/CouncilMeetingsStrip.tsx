@@ -107,7 +107,8 @@ export function CouncilMeetingsStrip() {
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const [filter, setFilter] = useState<MeetingFilter>(PARLIAMENT_KEY);
 
-  const allMeetings = useMemo(() => data ?? [], [data]);
+  // A meeting whose start cannot be read has no time or day to show
+  const allMeetings = useMemo(() => (data ?? []).filter((m) => !Number.isNaN(Date.parse(m.start))), [data]);
 
   const districts = useMemo(() => {
     const set = new Set<string>();
