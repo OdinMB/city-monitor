@@ -50,6 +50,16 @@ describe('CouncilMeetingsStrip times', () => {
     expect(screen.getByText('Friday, January 15')).toBeTruthy();
   });
 
+  it('leaves out a meeting whose start cannot be read and shows the rest', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2027-01-10T12:00:00Z'));
+    shown.meetings = [meeting('bad', 'not-a-date'), meeting('a', '2027-01-14T10:00:00+01:00')];
+    render(<CouncilMeetingsStrip />);
+    expect(screen.getByText('Ausschuss a')).toBeTruthy();
+    expect(screen.getByText('10:00')).toBeTruthy();
+    expect(screen.queryByText('Ausschuss bad')).toBeNull();
+  });
+
   it("says today and tomorrow by the city's calendar", () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     // 00:30 on the 15th in Berlin, 18:30 on the 14th in New York
