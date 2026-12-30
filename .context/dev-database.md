@@ -1,10 +1,16 @@
 # Dev Database with Synthetic Data
 
-A local Postgres filled with made-up data for one city, Berlin unless `--city` names another, for every dashboard tile and map layer that city has, and an API mode that serves it with no cron jobs, no API keys, no `.env` and no outbound requests. Use it to work on the frontend or the API without production access.
+A local Postgres filled with made-up data for one city, Berlin unless `--city` names another, for every dashboard tile and map layer that city has, and an API mode that serves it with no cron jobs, no API keys, no `.env` and no outbound requests. Use it to work on the frontend or the API without production access. Memory mode serves the same data set with no Postgres and no Docker at all.
 
 ## Commands
 
 ```bash
+# No Docker: the data set generated at startup and held in memory
+npm run dev:memory                       # API on port 3001; `-- --city hamburg`, `-- --seed 7`; PORT=3101 for API-only work (the web proxy asks 3001)
+npm run dev --workspace=packages/web     # second terminal: web app on port 5173
+
+# With the docker Postgres
+
 docker compose up -d db                  # Postgres 17 on localhost:5434 (db city_monitor_dev, user cmdev)
 npm run db:seed                          # migrate, wipe, seed; `npm run db:seed -- --seed 7` for another data set
 npm run dev:synthetic                    # API on port 3001 in synthetic mode
@@ -39,6 +45,17 @@ Both root scripts build `shared` first, because the server imports its compiled 
   - blocks outbound `fetch`;
   - calls `createApp({ synthetic: true })`;
   - caches the current air quality. Production keeps air quality in the cache only, so the seed has no table to write it to. The entry reads the seed from the briefing's model, and the values depend on the seed alone, so they match the seeded data set.
+
+- `synthetic/memory.ts` — `cacheSyntheticData(cache, data, now)` puts one city's generated data into the cache under the keys and in the shapes `warmCache` reads it into from a seeded database: news as the digest (relevant items only), events upcoming only, police reports newest first, water levels and appointments with the row's time, and the history ranges the web app asks for (weather and water levels 7 days, labour market 365), built with the same point functions as `loadWeatherHistory` and its siblings. `TO_CACHE` has an entry per data set, so TypeScript refuses a new one without it. Every entry is dated `now` and kept for a year, since no database stands behind it.
+- `dev-memory.ts` — `dev:memory`: `--city` (default `berlin`) and `--seed` (default 1); deletes `DATABASE_URL` and sets `ACTIVE_CITIES` in code, blocks outbound `fetch`, calls `createApp({ synthetic: true })` (which then runs with no database), refuses to go on if a database was opened anyway, then generates the data set and caches it. `PORT` picks the port (default 3001).
+
+## Memory mode
+
+`npm run dev:memory` needs Node only. It serves the data set `db:seed` would write for the same city and seed, with the same synthetic-mode switches below, but nothing is stored: a restart generates it again, dated the new start.
+
+- **It does not age.** The entries outlive the [Ageing](#ageing) limits, because those are reads of the database, which memory mode has none of.
+- **History only in the web app's ranges.** A history endpoint asked for another `range` finds no cache entry and returns an empty list.
+- **Use the docker database** for work on the reads, writes, migrations, retention or cache warming: memory mode skips all of them.
 
 ## Guard (`synthetic/local-guard.ts`)
 
@@ -93,7 +110,7 @@ After that those tiles go empty. Run `npm run db:seed` again and restart `dev:sy
 
 ## Adding a data source
 
-Add the new source to `generate.ts` and `seed.ts` (item 26 in [new-data-sources.md](new-data-sources.md)), with its condition in `COVERED`: which cities its ingestion runs for. TypeScript refuses a data set without one.
+Add the new source to `generate.ts` and `seed.ts` (item 26 in [new-data-sources.md](new-data-sources.md)), with its condition in `COVERED`: which cities its ingestion runs for, and its cache key in `memory.ts`'s `TO_CACHE`. TypeScript refuses a data set missing from either.
 
 - `seed.test.ts` fails until every `SNAPSHOT_TYPES` entry is seeded, and checks which ones Hamburg gets.
 - `generate.test.ts` validates the data against the shared Zod schemas and checks the bounds and freshness, for Berlin, Hamburg and a city with no Bezirke, and checks Köln and München hold what production would hold for them.

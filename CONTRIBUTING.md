@@ -16,7 +16,7 @@ Thanks for your interest in contributing! This page takes you from a fresh clone
 You need:
 
 - **Node** at the version in [`.nvmrc`](.nvmrc) (`nvm use` reads it). CI uses the same file. On an older Node, `npm ci` prints an `EBADENGINE` warning.
-- **Docker**, only for the synthetic database below. Nothing else needs it.
+- **Docker**, only for the synthetic database below. The quickest way to see the app doesn't need it.
 
 You don't need API keys, a `.env` file or access to a production database.
 
@@ -27,7 +27,21 @@ cd city-monitor
 npm ci    # installs what package-lock.json pins, without changing it
 ```
 
-### Run it on synthetic data (recommended)
+### See every tile on made-up data, with Node only (start here)
+
+For a change to copy, a translation, a tile or the map, this is all you need:
+
+```bash
+npm run dev:memory                      # API on port 3001, with made-up Berlin data held in memory
+npm run dev --workspace=packages/web    # in a second terminal: the web app on http://localhost:5173
+```
+
+- It needs no Docker, no database, no keys and no `.env`. It runs no cron jobs and sends no request off your machine.
+- The data is generated when the API starts, so a restart gives you fresh data. `npm run dev:memory -- --seed 7` gives another data set.
+- Port 3001 must be free, so stop a running `npm run dev` first.
+- Nothing is stored. To work on the database, its reads and writes or cache warming, use the synthetic database below.
+
+### Run it on a synthetic database
 
 Docker runs a local Postgres, a seed script fills it with made-up Berlin data for every tile and map layer, and the API serves it with no cron jobs and no outbound requests:
 
@@ -50,7 +64,7 @@ Details: [`.context/dev-database.md`](.context/dev-database.md).
 
 `npm run dev` starts the web app (port 5173) and the API (port 3001) together. With no database the API runs cache-only, and every ingestion job fetches from the real public sources when the server starts. Jobs whose source needs a key are skipped without it, so their tiles stay empty, and the news tile stays empty without `OPENAI_API_KEY`. [`.context/deployment.md`](.context/deployment.md#environment-variables) lists every variable and what it gates. Never commit a `.env` file or a key.
 
-For screenshots in every language and theme without Docker, `node harness/see.mjs --out <folder outside the checkout>` runs the app on synthetic data in headless Chromium. It needs Postgres server binaries and an installed Playwright: [`harness/README.md`](harness/README.md).
+For screenshots in every language and theme, `node harness/see.mjs --out <folder outside the checkout>` runs the app on synthetic data in headless Chromium. It needs Postgres server binaries and an installed Playwright: [`harness/README.md`](harness/README.md).
 
 ## Find the docs for your change
 

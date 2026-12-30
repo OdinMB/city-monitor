@@ -47,7 +47,14 @@ No variable is required to start. Without `DATABASE_URL` the server runs cache-o
 
 ### With synthetic data
 
-You don't need API keys, a `.env` file or access to a real database to run a local copy with data in every tile and map layer. Docker runs a local Postgres, and the app serves made-up Berlin data from it:
+You don't need API keys, a `.env` file or access to a real database to run a local copy with data in every tile and map layer. With Node only, the API generates made-up Berlin data at startup and holds it in memory:
+
+```bash
+npm run dev:memory                      # API on port 3001: no database, no cron jobs, no outbound requests
+npm run dev --workspace=packages/web    # in a second terminal: web on port 5173
+```
+
+To work on the database side as well, Docker runs a local Postgres and the app serves the same made-up data from it:
 
 ```bash
 docker compose up -d db                 # local Postgres on port 5434
