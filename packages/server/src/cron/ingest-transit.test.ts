@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createCache } from '../lib/cache.js';
 import type { TransitAlert } from '@city-monitor/shared';
-import { createTransitIngestion, hasTransitSource, ingestsTransit } from './ingest-transit.js';
+import type { Db } from '../db/index.js';
+import { saveTransitAlerts } from '../db/writes.js';
+import { MISSED_CHECKS_BEFORE_FAILURE, createTransitIngestion, hasTransitSource, ingestsTransit } from './ingest-transit.js';
 import { geofoxSignature } from '../lib/geofox.js';
+
+vi.mock('../db/writes.js', () => ({ saveTransitAlerts: vi.fn().mockResolvedValue(undefined) }));
 import { berlin } from '../config/cities/berlin.js';
 import { hamburg } from '../config/cities/hamburg.js';
 import { koeln } from '../config/cities/koeln.js';
@@ -80,6 +84,140 @@ async function runWithFakeTimers(fn: () => Promise<void>): Promise<void> {
   await promise;
 }
 
+/** Like runWithFakeTimers, but resolves to the error the run threw (null if none). */
+async function runCatching(fn: () => Promise<void>): Promise<unknown> {
+  const outcome = fn().then(() => null, (err: unknown) => err);
+  for (let i = 0; i < 15; i++) {
+    await vi.advanceTimersByTimeAsync(2000);
+  }
+  return outcome;
+}
+
+const BERLIN_STATIONS = berlin.dataSources.transit?.provider === 'hafas' ? berlin.dataSources.transit.stations ?? [] : [];
+
+/** A station that answers with departures but reports no disruption. */
+const noDisruptionResponse = {
+  departures: [
+    { line: { name: 'U2', product: 'subway' }, stop: { name: 'S+U Alexanderplatz Bhf', location: { latitude: 52.52, longitude: 13.41 } }, remarks: [] },
+  ],
+};
+
+/** Fetch answering the first `answering` stations (in config order) with `body`, the rest with HTTP 500. */
+function mockStations(answering: number, body: unknown = noDisruptionResponse) {
+  const answered = new Set(BERLIN_STATIONS.slice(0, answering).map((s) => `/stops/${s.id}/`));
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input);
+    return [...answered].some((part) => url.includes(part))
+      ? new Response(JSON.stringify(body), { status: 200 })
+      : new Response('', { status: 500 });
+  });
+}
+
+const OLD_ALERT: TransitAlert = {
+  id: 'old', line: 'U8', lines: ['U8'], type: 'disruption', severity: 'high', message: 'Alte Störung', detail: 'Alte Störung',
+  station: 'Hermannplatz', location: null, affectedStops: [],
+};
+
+describe('ingest-transit station coverage (Berlin)', () => {
+  const db = {} as Db;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.restoreAllMocks();
+    vi.mocked(saveTransitAlerts).mockClear();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('has twelve Berlin stations to check', () => {
+    expect(BERLIN_STATIONS).toHaveLength(12);
+  });
+
+  it('stores an empty list when enough stations answered and none reported a disruption', async () => {
+    mockStations(12);
+    const cache = createCache();
+    cache.set('berlin:transit:alerts', [OLD_ALERT], 1200);
+
+    await runWithFakeTimers(createTransitIngestion(cache, db));
+
+    expect(cache.get('berlin:transit:alerts')).toEqual([]);
+    expect(saveTransitAlerts).toHaveBeenCalledWith(db, 'berlin', []);
+  });
+
+  it('counts a run in which exactly half the stations answered', async () => {
+    mockStations(6);
+    const cache = createCache();
+    cache.set('berlin:transit:alerts', [OLD_ALERT], 1200);
+
+    await runWithFakeTimers(createTransitIngestion(cache, db));
+
+    expect(cache.get('berlin:transit:alerts')).toEqual([]);
+    expect(saveTransitAlerts).toHaveBeenCalledOnce();
+  });
+
+  it('does not count a run in which fewer than half the stations answered: the last alerts and their time stay', async () => {
+    mockStations(5);
+    const cache = createCache();
+    cache.set('berlin:transit:alerts', [OLD_ALERT], 1200);
+    const before = cache.getWithMeta<TransitAlert[]>('berlin:transit:alerts')!;
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    await runWithFakeTimers(createTransitIngestion(cache, db));
+
+    const after = cache.getWithMeta<TransitAlert[]>('berlin:transit:alerts')!;
+    expect(after.data).toEqual([OLD_ALERT]);
+    expect(after.fetchedAt).toBe(before.fetchedAt);
+    expect(saveTransitAlerts).not.toHaveBeenCalled();
+  });
+
+  it('does not count a station that answered without departures', async () => {
+    mockStations(12, { departures: [] });
+    const cache = createCache();
+
+    await runWithFakeTimers(createTransitIngestion(cache, db));
+
+    expect(cache.get('berlin:transit:alerts')).toBeNull();
+    expect(saveTransitAlerts).not.toHaveBeenCalled();
+  });
+
+  it(`throws from the ${MISSED_CHECKS_BEFORE_FAILURE}th run in a row without enough stations, so the scheduler raises job_failed`, async () => {
+    const fetchSpy = mockStations(1);
+    const ingest = createTransitIngestion(createCache(), db);
+
+    for (let run = 1; run < MISSED_CHECKS_BEFORE_FAILURE; run++) {
+      expect(await runCatching(ingest)).toBeNull();
+    }
+    const err = await runCatching(ingest);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).name).toBe('TransitCoverageError');
+    expect((err as Error).message).toContain('berlin');
+    // Each further run without a check fails too
+    expect(await runCatching(ingest)).toBeInstanceOf(Error);
+
+    // One run with enough stations ends the streak
+    fetchSpy.mockRestore();
+    mockStations(12);
+    expect(await runCatching(ingest)).toBeNull();
+    mockStations(0);
+    expect(await runCatching(ingest)).toBeNull();
+  });
+
+  it('counts runs in which every station failed towards the streak', async () => {
+    mockStations(0);
+    const ingest = createTransitIngestion(createCache(), db);
+
+    for (let run = 1; run < MISSED_CHECKS_BEFORE_FAILURE; run++) {
+      expect(await runCatching(ingest)).toBeNull();
+    }
+    expect(await runCatching(ingest)).toBeInstanceOf(Error);
+  });
+});
+
 describe('ingest-transit', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -91,9 +229,7 @@ describe('ingest-transit', () => {
   });
 
   it('fetches transit disruptions and writes to cache', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(mockDeparturesResponse), { status: 200 }),
-    );
+    mockStations(12, mockDeparturesResponse);
 
     const cache = createCache();
     const ingest = createTransitIngestion(cache);
@@ -105,9 +241,7 @@ describe('ingest-transit', () => {
   });
 
   it('captures station name and location from departure stop', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(mockDeparturesResponse), { status: 200 }),
-    );
+    mockStations(12, mockDeparturesResponse);
 
     const cache = createCache();
     const ingest = createTransitIngestion(cache);
@@ -121,9 +255,7 @@ describe('ingest-transit', () => {
   });
 
   it('captures detailed remark text in the detail field', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(mockDeparturesResponse), { status: 200 }),
-    );
+    mockStations(12, mockDeparturesResponse);
 
     const cache = createCache();
     const ingest = createTransitIngestion(cache);
@@ -139,9 +271,7 @@ describe('ingest-transit', () => {
   });
 
   it('deduplicates disruptions from multiple departures', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(mockDeparturesResponse), { status: 200 }),
-    );
+    mockStations(12, mockDeparturesResponse);
 
     const cache = createCache();
     const ingest = createTransitIngestion(cache);
@@ -179,9 +309,7 @@ describe('ingest-transit', () => {
       ],
     };
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(noTextResponse), { status: 200 }),
-    );
+    mockStations(12, noTextResponse);
 
     const cache = createCache();
     const ingest = createTransitIngestion(cache);
@@ -205,9 +333,7 @@ describe('ingest-transit', () => {
       ],
     };
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify(dashResponse), { status: 200 }),
-    );
+    mockStations(12, dashResponse);
 
     const cache = createCache();
     const ingest = createTransitIngestion(cache);
@@ -338,6 +464,23 @@ describe('ingest-transit for Hamburg (Geofox)', () => {
     const cache = createCache();
     await createTransitIngestion(cache)();
     expect(cache.get('hamburg:transit:alerts')).toBeNull();
+  });
+
+  it(`throws from the ${MISSED_CHECKS_BEFORE_FAILURE}th failed or unreachable call in a row`, async () => {
+    vi.stubEnv('GEOFOX_USER', 'example-user');
+    vi.stubEnv('GEOFOX_PASSWORD', 'test-password');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ returnCode: 'ERROR_TEXT' }), { status: 401 }))
+      .mockRejectedValue(new Error('socket hang up'));
+
+    const ingest = createTransitIngestion(createCache());
+    for (let run = 1; run < MISSED_CHECKS_BEFORE_FAILURE; run++) {
+      await expect(ingest()).resolves.toBeUndefined();
+    }
+    await expect(ingest()).rejects.toThrow(/hamburg/);
+    expect(fetchSpy).toHaveBeenCalledTimes(MISSED_CHECKS_BEFORE_FAILURE);
   });
 });
 

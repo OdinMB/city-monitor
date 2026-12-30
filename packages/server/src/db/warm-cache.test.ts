@@ -55,6 +55,16 @@ describe('warmCache', () => {
     expect(cache.get('berlin:air-quality:grid')).toBeNull();
   });
 
+  it('warms a stored empty transit list with its time, so the tile says all clear only for that check', async () => {
+    const reads = await import('./reads.js');
+    const fetchedAt = new Date('2026-12-30T10:00:00Z');
+    vi.mocked(reads.loadTransitAlerts).mockResolvedValueOnce({ data: [], fetchedAt });
+
+    await warmCache({} as unknown as Db, cache);
+
+    expect(cache.getWithMeta('berlin:transit:alerts')).toEqual({ data: [], fetchedAt: fetchedAt.toISOString() });
+  });
+
   it('continues warming other domains if one fails', async () => {
     const reads = await import('./reads.js');
     vi.mocked(reads.loadWeather).mockRejectedValueOnce(new Error('DB error'));

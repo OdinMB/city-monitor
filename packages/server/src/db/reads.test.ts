@@ -131,6 +131,13 @@ describe('DB reads', () => {
     expect(result!.data[0].id).toBe('ext1');
   });
 
+  it('loadTransitAlerts returns a stored empty list with its time, not null', async () => {
+    const fetchedAt = new Date('2026-12-30T10:00:00Z');
+    const db = createMockDb([{ data: [], fetchedAt }]);
+    const result = await loadTransitAlerts(db, 'berlin');
+    expect(result).toEqual({ data: [], fetchedAt });
+  });
+
   it('loadEvents returns null when no rows', async () => {
     const db = createMockDb([]);
     const result = await loadEvents(db, 'berlin');

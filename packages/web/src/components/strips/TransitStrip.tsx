@@ -1,4 +1,4 @@
-import { memo, useId, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useTransit } from '../../hooks/useTransit.js';
@@ -170,12 +170,30 @@ export function TransitStrip({ expanded = false, onExpand }: { expanded?: boolea
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const source = CITY_SOURCE[cityId];
 
+  // "+N more" in the expanded tile shows the rest; collapsing the tile goes back to the cap
+  const [showAll, setShowAll] = useState(false);
+  if (!expanded && showAll) setShowAll(false);
+  // The first row "+N more" added, which takes the focus from the button it replaces
+  const listRef = useRef<HTMLDivElement>(null);
+  const focusRow = useRef<number | null>(null);
+  useEffect(() => {
+    if (focusRow.current === null) return;
+    listRef.current?.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')[focusRow.current]?.focus();
+    focusRow.current = null;
+  }, [showAll]);
+
   const alerts = data ?? [];
   const sorted = sortAlerts(alerts, source?.isFerry);
 
-  const limit = expanded ? EXPANDED_MAX : COLLAPSED_MAX;
+  const limit = !expanded ? COLLAPSED_MAX : showAll ? sorted.length : EXPANDED_MAX;
   const visible = sorted.slice(0, limit);
   const hiddenCount = sorted.length - visible.length;
+  const showMore = expanded
+    ? () => {
+        focusRow.current = visible.length;
+        setShowAll(true);
+      }
+    : onExpand;
 
   if (isError) return <StripErrorFallback domain={t('panel.transit.title')} onRetry={refetch} />;
 
@@ -189,7 +207,7 @@ export function TransitStrip({ expanded = false, onExpand }: { expanded?: boolea
       {sorted.length === 0 ? (
         <EmptyState hasData={!!fetchedAt} outdatedNote={outdatedNote} checkedTime={checkedTime} />
       ) : (
-        <div>
+        <div ref={listRef}>
           {outdatedNote && <p className="text-xs text-warning pb-1.5">{outdatedNote}</p>}
           {visible.map((alert) => (
             <AlertRow key={alert.id} alert={alert} lineStyle={source?.lineStyle} />
@@ -199,7 +217,7 @@ export function TransitStrip({ expanded = false, onExpand }: { expanded?: boolea
           {hiddenCount > 0 && (
             <button
               type="button"
-              onClick={onExpand}
+              onClick={showMore}
               className="w-full text-xs text-muted text-center pt-1.5 pb-0.5 -mb-0.5 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
             >
               +{hiddenCount} {t('panel.transit.more')}

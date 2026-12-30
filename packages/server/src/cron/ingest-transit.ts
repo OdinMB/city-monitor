@@ -25,6 +25,26 @@ const STATION_LIST_TTL_S = 86_400;
 const STATION_LIST_RETRY_S = 3_600;
 const DEFAULT_ENDPOINT = 'https://v6.vbb.transport.rest';
 const STATION_DELAY_MS = 1_500;
+/**
+ * A VBB run counts as a check only when at least this share of the stations
+ * answered with departures. A run below it stores nothing, so the last
+ * alerts keep their time and go stale instead of a partial run reading as
+ * "all clear".
+ */
+const MIN_STATION_SHARE = 0.5;
+/**
+ * From this many runs in a row that did not count as a check for a city, each
+ * run throws once every city is done, so the scheduler raises job_failed.
+ */
+export const MISSED_CHECKS_BEFORE_FAILURE = 4;
+
+class TransitCoverageError extends Error {
+  override name = 'TransitCoverageError';
+}
+
+function hasEnoughStations(answered: number, total: number): boolean {
+  return answered > 0 && answered >= total * MIN_STATION_SHARE;
+}
 
 interface VbbDeparture {
   line?: { name?: string; product?: string };
@@ -66,30 +86,43 @@ function sleep(ms: number): Promise<void> {
 export function createTransitIngestion(cache: Cache, db: Db | null = null) {
   // Cities already told that their Geofox credentials are missing: said once per process
   const missingCredentialsLogged = new Set<string>();
+  // Runs in a row, per city, that did not count as a check (in memory: a restart starts again at 0)
+  const missedChecks = new Map<string, number>();
 
   return async function ingestTransit(): Promise<void> {
-    const cities = getActiveCities();
-    for (const city of cities) {
+    const failing: string[] = [];
+    for (const city of getActiveCities()) {
       const transit = city.dataSources.transit;
       if (!transit || !hasTransitSource(city)) continue;
-      try {
-        let alerts: TransitAlert[] | null;
-        if (transit.provider === 'geofox') {
-          if (!ingestsTransit(city)) {
-            if (!missingCredentialsLogged.has(city.id)) {
-              log.info(`${city.id}: GEOFOX_USER or GEOFOX_PASSWORD not set, skipping Geofox transit`);
-              missingCredentialsLogged.add(city.id);
-            }
-            continue;
-          }
-          alerts = await fetchGeofoxAlerts(city, transit, cache);
-        } else {
-          alerts = await fetchHafasAlerts(city.id, transit);
+      if (transit.provider === 'geofox' && !ingestsTransit(city)) {
+        if (!missingCredentialsLogged.has(city.id)) {
+          log.info(`${city.id}: GEOFOX_USER or GEOFOX_PASSWORD not set, skipping Geofox transit`);
+          missingCredentialsLogged.add(city.id);
         }
-        if (alerts) await storeAlerts(city.id, alerts, cache, db);
+        continue;
+      }
+
+      // Null: the run does not count as a check, and the last stored alerts stay as they are
+      let alerts: TransitAlert[] | null = null;
+      try {
+        alerts = transit.provider === 'geofox'
+          ? await fetchGeofoxAlerts(city, transit, cache)
+          : await fetchHafasAlerts(city.id, transit);
       } catch (err) {
         log.error(`${city.id} failed`, err);
       }
+
+      if (alerts) {
+        missedChecks.delete(city.id);
+        await storeAlerts(city.id, alerts, cache, db);
+        continue;
+      }
+      const missed = (missedChecks.get(city.id) ?? 0) + 1;
+      missedChecks.set(city.id, missed);
+      if (missed >= MISSED_CHECKS_BEFORE_FAILURE) failing.push(`${city.id} (${missed} runs)`);
+    }
+    if (failing.length > 0) {
+      throw new TransitCoverageError(`no transit check in a row: ${failing.join(', ')}`);
     }
   };
 }
@@ -175,7 +208,7 @@ async function fetchHafasAlerts(cityId: string, transit: HafasConfig): Promise<T
   // Group alerts by message+station so the same disruption affecting multiple
   // lines (e.g. S41 + S42) becomes a single card with a combined line list.
   const alertMap = new Map<string, TransitAlert>();
-  let anySuccess = false;
+  let answered = 0;
 
   for (let i = 0; i < stations.length; i++) {
     const station = stations[i];
@@ -193,8 +226,9 @@ async function fetchHafasAlerts(cityId: string, transit: HafasConfig): Promise<T
       if (!response.ok) continue;
 
       const data: VbbResponse = await response.json();
+      // Remarks come on departures, so a station without any has told us nothing
       if (!data.departures || data.departures.length === 0) continue;
-      anySuccess = true;
+      answered++;
 
       for (const dep of data.departures) {
         if (!dep.line?.name || !dep.remarks) continue;
@@ -239,8 +273,8 @@ async function fetchHafasAlerts(cityId: string, transit: HafasConfig): Promise<T
     }
   }
 
-  if (!anySuccess) {
-    log.warn(`${cityId}: all stations failed, skipping cache update`);
+  if (!hasEnoughStations(answered, stations.length)) {
+    log.warn(`${cityId}: ${answered} of ${stations.length} stations answered, too few to count as a check; keeping the last alerts`);
     return null;
   }
 
