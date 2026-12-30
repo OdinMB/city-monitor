@@ -1,12 +1,15 @@
 import type { CityConfig, WeatherData, WeatherAlert, DwdUvForecast, AirQuality } from '@city-monitor/shared';
 import type { Cache } from '../lib/cache.js';
 import type { Db } from '../db/index.js';
+import { loadWeather } from '../db/reads.js';
 import { saveWeather } from '../db/writes.js';
 import { getActiveCities } from '../config/index.js';
-import { createLogger } from '../lib/logger.js';
+import { createLogger, describeError } from '../lib/logger.js';
 import { CK } from '../lib/cache-keys.js';
 import { fetchBrightSkyForecast } from '../lib/brightsky.js';
-import { DWD_WARNINGS_URL, cityWarnRegions, parseDwdWarnings, parseDwdWarningsJsonp } from '../lib/dwd-warnings.js';
+import {
+  DWD_WARNINGS_URL, cityWarnRegions, isDwdWarningsPayload, parseDwdWarnings, parseDwdWarningsJsonp, warningsStillInForce,
+} from '../lib/dwd-warnings.js';
 import type { DwdHeatTrend } from '@city-monitor/shared';
 import { heatTrendDays, heatTrendUrl, parseDwdHeatTrend } from '../lib/dwd-heat-trend.js';
 
@@ -27,23 +30,46 @@ export const AIR_QUALITY_TTL_SECONDS = 3600;
  */
 const RETRY_DELAY_MS = 30_000;
 
+/**
+ * Runs in a row in which warnings.json could not be read before the job fails, which raises the
+ * owner's `job_failed` alert. One unreadable run is not worth a page: the city keeps its earlier
+ * warnings meanwhile, and the next hourly run usually reads the file again.
+ */
+const DWD_FAILED_RUNS_BEFORE_FAILING = 2;
+
+const WEATHER_TTL_SECONDS = 3600;
+
 export interface WeatherIngestionOptions {
   retryDelayMs?: number;
 }
 
+/** A city's warnings from this run's warnings.json, or null when the file could not be read. */
+type DwdWarningsFor = ((city: CityConfig) => WeatherAlert[]) | null;
+
 export function createWeatherIngestion(cache: Cache, db: Db | null = null, options: WeatherIngestionOptions = {}) {
   const { retryDelayMs = RETRY_DELAY_MS } = options;
+  let dwdFailedRuns = 0;
   return async function ingestWeather(): Promise<void> {
-    const cities = getActiveCities();
-    const retry: CityConfig[] = [];
-    for (const city of cities) {
+    const cities: CityConfig[] = [];
+    for (const city of getActiveCities()) {
       const provider = city.dataSources.weather.provider;
       if (provider !== 'brightsky') {
         log.warn(`${city.id}: no weather adapter for provider '${provider}' — see .context/weather.md to add one`);
         continue;
       }
+      cities.push(city);
+    }
+
+    // One file for all of Germany, read before and apart from BrightSky, so a BrightSky
+    // failure does not hold back new warnings.
+    const needsDwd = cities.some((city) => city.country === 'DE');
+    const warningsFor = needsDwd ? await fetchDwdWarnings() : null;
+    dwdFailedRuns = needsDwd && !warningsFor ? dwdFailedRuns + 1 : 0;
+
+    const retry: CityConfig[] = [];
+    for (const city of cities) {
       try {
-        await ingestCityWeather(city, cache, db);
+        await ingestCityWeather(city, cache, db, warningsFor);
       } catch (err) {
         log.warn(`${city.id} failed, retrying in ${Math.round(retryDelayMs / 1000)} s: ${err instanceof Error ? err.message : String(err)}`);
         retry.push(city);
@@ -54,11 +80,15 @@ export function createWeatherIngestion(cache: Cache, db: Db | null = null, optio
     const failures: string[] = [];
     for (const city of retry) {
       try {
-        await ingestCityWeather(city, cache, db);
+        await ingestCityWeather(city, cache, db, warningsFor);
       } catch (err) {
         log.error(`${city.id} failed again`, err);
         failures.push(`${city.id}: ${err instanceof Error ? err.message : String(err)}`);
+        if (warningsFor && city.country === 'DE') await putWarningsOnLastWeather(city, cache, db, warningsFor(city));
       }
+    }
+    if (dwdFailedRuns >= DWD_FAILED_RUNS_BEFORE_FAILING) {
+      failures.push(`DWD warnings.json unreadable in ${dwdFailedRuns} runs in a row`);
     }
     if (failures.length > 0) {
       throw new Error(`weather ingestion failed — ${failures.join('; ')}`);
@@ -66,18 +96,13 @@ export function createWeatherIngestion(cache: Cache, db: Db | null = null, optio
   };
 }
 
-async function ingestCityWeather(city: CityConfig, cache: Cache, db: Db | null): Promise<void> {
+async function ingestCityWeather(city: CityConfig, cache: Cache, db: Db | null, warningsFor: DwdWarningsFor): Promise<void> {
   const data = await fetchBrightSkyForecast(city);
 
   // DWD alerts and UV — German cities only. BrightSky doesn't expose UV;
   // alerts could move to BrightSky's /alerts endpoint as a follow-up.
   if (city.country === 'DE') {
-    try {
-      const alerts = await fetchDwdAlerts(city);
-      data.alerts = alerts;
-    } catch {
-      log.warn(`${city.id}: DWD alerts failed`);
-    }
+    data.alerts = warningsFor ? warningsFor(city) : await earlierWarningsInForce(city, cache, db);
     try {
       const dwdUv = await fetchDwdUv(city);
       if (dwdUv) data.dwdUv = dwdUv;
@@ -92,7 +117,7 @@ async function ingestCityWeather(city: CityConfig, cache: Cache, db: Db | null):
     }
   }
 
-  cache.set(CK.weather(city.id), data, 3600);
+  cache.set(CK.weather(city.id), data, WEATHER_TTL_SECONDS);
 
   if (db) {
     try {
@@ -173,26 +198,82 @@ export async function ingestCityAirQuality(city: CityConfig, cache: Cache): Prom
   log.info(`${city.id}: air quality updated (AQI: ${airQuality.current.europeanAqi})`);
 }
 
-async function fetchDwdAlerts(city: CityConfig): Promise<WeatherAlert[]> {
-  const response = await log.fetch(DWD_WARNINGS_URL, {
-    signal: AbortSignal.timeout(WEATHER_TIMEOUT_MS),
-    headers: { 'User-Agent': 'CityMonitor/1.0' },
-  });
-
-  if (!response.ok) return [];
-
-  const text = await response.text();
-  let alerts: WeatherAlert[] | null = null;
+/**
+ * Reads DWD's warnings.json, one file for all of Germany, and returns each city's warnings from
+ * it; null when it could not be read: a non-OK answer, a network error or timeout, or a payload
+ * not in the expected shape. A file that is read and lists nothing for a city gives `[]`, which
+ * clears the city's warnings.
+ */
+async function fetchDwdWarnings(): Promise<DwdWarningsFor> {
+  let text: string;
   try {
-    alerts = parseDwdWarnings(parseDwdWarningsJsonp(text), cityWarnRegions(city));
+    const response = await log.fetch(DWD_WARNINGS_URL, {
+      signal: AbortSignal.timeout(WEATHER_TIMEOUT_MS),
+      headers: { 'User-Agent': 'CityMonitor/1.0' },
+    });
+    if (!response.ok) {
+      log.warn(`DWD warnings.json answered ${response.status}`);
+      return null;
+    }
+    text = await response.text();
+  } catch (err) {
+    log.warn(`DWD warnings.json could not be read: ${describeError(err)}`);
+    return null;
+  }
+
+  let json: unknown = null;
+  try {
+    json = parseDwdWarningsJsonp(text);
   } catch {
     // not JSON: reported below like any other unexpected shape
   }
-  if (!alerts) {
-    log.warn(`${city.id}: DWD warnings.json is not in the expected shape — run npm run check:weather`);
-    return [];
+  if (!isDwdWarningsPayload(json)) {
+    log.warn('DWD warnings.json is not in the expected shape — run npm run check:weather');
+    return null;
   }
-  return alerts;
+  return (city) => parseDwdWarnings(json, cityWarnRegions(city)) ?? [];
+}
+
+/**
+ * The city's warnings from its last weather that are still in force: from the cache, else from
+ * the newest stored weather. Stands in for warnings.json while it cannot be read, so an outage at
+ * DWD does not clear warnings that still hold.
+ */
+async function earlierWarningsInForce(city: CityConfig, cache: Cache, db: Db | null): Promise<WeatherAlert[]> {
+  let earlier = cache.get<WeatherData>(CK.weather(city.id))?.alerts;
+  if (!earlier && db) {
+    try {
+      earlier = (await loadWeather(db, city.id))?.data.alerts;
+    } catch (err) {
+      log.error(`${city.id}: reading the stored weather for its warnings failed`, err);
+    }
+  }
+  const kept = warningsStillInForce(earlier ?? [], new Date());
+  log.warn(`${city.id}: no DWD warnings this run, keeping ${kept.length} earlier warning(s) still in force`);
+  return kept;
+}
+
+/**
+ * Puts this run's warnings on the city's last weather when BrightSky failed, so new warnings
+ * still reach the dashboard. Cache only, under the weather's own fetchedAt: a stored row would
+ * make the old forecast look fresh, to visitors and to the stale-source watch.
+ */
+async function putWarningsOnLastWeather(city: CityConfig, cache: Cache, db: Db | null, alerts: WeatherAlert[]): Promise<void> {
+  const key = CK.weather(city.id);
+  const cached = cache.getWithMeta<WeatherData>(key);
+  let last: { data: WeatherData; fetchedAt: Date } | null = cached
+    ? { data: cached.data, fetchedAt: new Date(cached.fetchedAt) }
+    : null;
+  if (!last && db) {
+    try {
+      last = await loadWeather(db, city.id);
+    } catch (err) {
+      log.error(`${city.id}: reading the stored weather to update its warnings failed`, err);
+    }
+  }
+  if (!last) return;
+  cache.set(key, { ...last.data, alerts }, WEATHER_TTL_SECONDS, last.fetchedAt);
+  log.info(`${city.id}: DWD warnings updated on the last weather`);
 }
 
 const YMD = /^(\d{4}-\d{2}-\d{2})/;

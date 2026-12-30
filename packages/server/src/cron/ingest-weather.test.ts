@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { CityConfig } from '@city-monitor/shared';
+import type { CityConfig, WeatherAlert } from '@city-monitor/shared';
+import type { Db } from '../db/index.js';
 import { createCache } from '../lib/cache.js';
 import { createWeatherIngestion, parseDwdUv, type WeatherData } from './ingest-weather.js';
 import * as configModule from '../config/index.js';
+
+const mockLoadWeather = vi.fn();
+const mockSaveWeather = vi.fn();
+vi.mock('../db/reads.js', () => ({ loadWeather: (...args: unknown[]) => mockLoadWeather(...args) }));
+vi.mock('../db/writes.js', () => ({ saveWeather: (...args: unknown[]) => mockSaveWeather(...args) }));
 
 const mockCurrentResponse = {
   weather: {
@@ -107,10 +113,37 @@ function brightSkyMock(input: RequestInfo | URL): Response {
   throw new Error(`unexpected URL: ${url}`);
 }
 
+const HOUR_MS = 3_600_000;
+
+function alert(headline: string, validUntil: string): WeatherAlert {
+  return { headline, severity: 'moderate', description: '', validUntil };
+}
+
+/** A weather from an earlier run, carrying the given warnings. */
+function earlierWeather(alerts: WeatherAlert[]): WeatherData {
+  return {
+    current: { temp: 3, feelsLike: 1, humidity: 80, precipitation: 0, weatherCode: 3, windSpeed: 10, windDirection: 200 },
+    hourly: [],
+    daily: [],
+    alerts,
+  };
+}
+
+/** brightSkyMock, with warnings.json answered by `warnings` instead. */
+function withWarnings(warnings: (url: string) => Response | Promise<Response>) {
+  return async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.includes('warnings.json')) return warnings(url);
+    return brightSkyMock(input);
+  };
+}
+
 describe('ingest-weather', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    mockLoadWeather.mockReset().mockResolvedValue(null);
+    mockSaveWeather.mockReset().mockResolvedValue(undefined);
   });
 
   it('fetches BrightSky and writes WeatherData to cache', async () => {
@@ -166,21 +199,113 @@ describe('ingest-weather', () => {
     }]);
   });
 
-  it('still writes the weather, without warnings, when warnings.json is not in the expected shape', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url.includes('warnings.json')) return new Response('warnWetter.loadWarnings({});', { status: 200 });
-      return brightSkyMock(input);
-    });
+  it('still writes the weather, keeping the earlier warnings, when warnings.json is not in the expected shape', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(withWarnings(() => new Response('warnWetter.loadWarnings({});', { status: 200 })));
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const inForce = alert('Amtliche WARNUNG vor GLÄTTE', new Date(Date.now() + 3 * HOUR_MS).toISOString());
 
     const cache = createCache();
+    cache.set('berlin:weather', earlierWeather([inForce]), 3600);
     await createWeatherIngestion(cache)();
 
     const data = cache.get<WeatherData>('berlin:weather');
     expect(data!.current.temp).toBe(18.5);
-    expect(data!.alerts).toEqual([]);
-    expect(warnSpy.mock.calls.some(([msg]) => typeof msg === 'string' && /berlin.*warnings\.json/.test(msg))).toBe(true);
+    expect(data!.alerts).toEqual([inForce]);
+    expect(warnSpy.mock.calls.some(([msg]) => typeof msg === 'string' && /warnings\.json.*expected shape/.test(msg))).toBe(true);
+  });
+
+  describe('when warnings.json cannot be read', () => {
+    const failures: [string, () => Response | Promise<Response>][] = [
+      ['answers non-OK', () => new Response('gone', { status: 503 })],
+      ['has no warnings object', () => new Response('warnWetter.loadWarnings({});', { status: 200 })],
+      ['is not JSON', () => new Response('<html>Wartungsarbeiten</html>', { status: 200 })],
+      ['throws', () => { throw new TypeError('fetch failed'); }],
+      ['times out', () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError'); }],
+    ];
+
+    beforeEach(() => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    it.each(failures)('keeps the earlier warnings still in force when it %s, and drops ended ones', async (_case, warnings) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(withWarnings(warnings));
+      const inForce = alert('Amtliche WARNUNG vor GLÄTTE', new Date(Date.now() + 3 * HOUR_MS).toISOString());
+      const ended = alert('Amtliche WARNUNG vor FROST', new Date(Date.now() - HOUR_MS).toISOString());
+      const openEnded = alert('Amtliche WARNUNG vor STURMBÖEN', '');
+
+      const cache = createCache();
+      cache.set('berlin:weather', earlierWeather([inForce, ended, openEnded]), 3600);
+      await createWeatherIngestion(cache)();
+
+      const data = cache.get<WeatherData>('berlin:weather')!;
+      expect(data.current.temp).toBe(18.5);
+      expect(data.alerts).toEqual([inForce, openEnded]);
+    });
+
+    it('takes the earlier warnings from the newest stored weather when the cache has none, and stores them again', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(withWarnings(() => new Response('gone', { status: 503 })));
+      const inForce = alert('Amtliche WARNUNG vor GLÄTTE', new Date(Date.now() + 3 * HOUR_MS).toISOString());
+      const ended = alert('Amtliche WARNUNG vor FROST', new Date(Date.now() - HOUR_MS).toISOString());
+      mockLoadWeather.mockResolvedValue({ data: earlierWeather([inForce, ended]), fetchedAt: new Date(Date.now() - HOUR_MS) });
+
+      const cache = createCache();
+      const db = {} as Db;
+      await createWeatherIngestion(cache, db)();
+
+      expect(mockLoadWeather).toHaveBeenCalledWith(db, 'berlin');
+      expect(cache.get<WeatherData>('berlin:weather')!.alerts).toEqual([inForce]);
+      expect(mockSaveWeather).toHaveBeenCalledWith(db, 'berlin', expect.objectContaining({ alerts: [inForce] }));
+    });
+
+    it('fails the job, for the owner, only when it fails in two runs in a row', async () => {
+      let dwdDown = true;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(withWarnings(() => (dwdDown
+        ? new Response('gone', { status: 503 })
+        : brightSkyMock('https://www.dwd.de/DWD/warnungen/warnapp/json/warnings.json'))));
+
+      const ingest = createWeatherIngestion(createCache());
+      await expect(ingest()).resolves.toBeUndefined();
+      dwdDown = false;
+      await expect(ingest()).resolves.toBeUndefined();
+      dwdDown = true;
+      await expect(ingest()).resolves.toBeUndefined();
+      await expect(ingest()).rejects.toThrow(/DWD warnings/);
+    });
+  });
+
+  it('clears the warnings when warnings.json is read and has none for the city', async () => {
+    const none = `warnWetter.loadWarnings(${JSON.stringify({ time: Date.UTC(2026, 4, 1, 10), warnings: {}, vorabInformation: {} })});`;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(withWarnings(() => new Response(none, { status: 200 })));
+
+    const cache = createCache();
+    cache.set('berlin:weather', earlierWeather([alert('Amtliche WARNUNG vor GLÄTTE', new Date(Date.now() + 3 * HOUR_MS).toISOString())]), 3600);
+    await createWeatherIngestion(cache)();
+
+    expect(cache.get<WeatherData>('berlin:weather')!.alerts).toEqual([]);
+  });
+
+  it("puts new warnings on the city's last weather, keeping its age, when BrightSky fails", async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('api.brightsky.dev')) return new Response('upstream gone', { status: 503 });
+      return brightSkyMock(input);
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const lastRun = new Date(Date.now() - 2 * HOUR_MS);
+
+    const cache = createCache();
+    cache.set('berlin:weather', earlierWeather([]), 3600, lastRun);
+    const db = {} as Db;
+    await expect(createWeatherIngestion(cache, db, { retryDelayMs: 0 })()).rejects.toThrow(/503/);
+
+    const cached = cache.getWithMeta<WeatherData>('berlin:weather')!;
+    expect(cached.data.current.temp).toBe(3);
+    expect(cached.data.alerts.map((a) => a.headline)).toEqual(['Amtliche WARNUNG vor STURMBÖEN']);
+    expect(cached.fetchedAt).toBe(lastRun.toISOString());
+    // not stored: a new row would make the old forecast look fresh
+    expect(mockSaveWeather).not.toHaveBeenCalled();
   });
 
   it('still writes the weather when the DWD UV forecast fails', async () => {
@@ -251,6 +376,17 @@ describe('ingest-weather', () => {
 
       expect(cache.get<WeatherData>('hamburg:weather')).toBeTruthy();
       expect(cache.get<WeatherData>('berlin:weather')).toBeNull();
+    });
+
+    it('reads warnings.json once per run for all cities', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => brightSkyMock(input));
+
+      const cache = createCache();
+      await createWeatherIngestion(cache)();
+
+      expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes('warnings.json'))).toHaveLength(1);
+      expect(cache.get<WeatherData>('berlin:weather')!.alerts.map((a) => a.headline)).toEqual(['Amtliche WARNUNG vor STURMBÖEN']);
+      expect(cache.get<WeatherData>('hamburg:weather')!.alerts.map((a) => a.headline)).toEqual(['Amtliche WARNUNG vor DAUERREGEN']);
     });
   });
 
