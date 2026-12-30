@@ -308,6 +308,44 @@ describe('NinaBanner', () => {
     });
   });
 
+  describe('look', () => {
+    it.each([
+      ['extreme', 'alert-extreme', '🚨'],
+      ['severe', 'alert-severe', '⚠️'],
+      ['moderate', 'alert-moderate', '⚠️'],
+      ['minor', 'alert-minor', 'ℹ️'],
+    ] as const)('colours a %s warning with its colour role and icon', (severity, role, icon) => {
+      const { container } = setup([{ ...moderate, severity }]);
+
+      const card = container.querySelector('.nina-warning')!;
+      expect(card.classList.contains(role), card.className).toBe(true);
+      expect(card.querySelector('[aria-hidden="true"]')?.textContent).toBe(icon);
+    });
+
+    it('keeps the order the warnings are served in', () => {
+      const { container } = setup([moderate, severe]);
+
+      const cards = [...container.querySelectorAll('.nina-warning')];
+      expect(cards.map((card) => card.textContent?.includes(moderate.headline))).toEqual([true, false]);
+      expect(cards[1].textContent).toContain(severe.headline);
+    });
+
+    it('names the sender and severity of an urgent warning under its headline', () => {
+      setup([severe]);
+
+      expect(screen.getByText('MOWAS · Severe · Official text in German')).toBeTruthy();
+    });
+
+    it('puts the severity of a compact warning before its headline, and the sender in its details', () => {
+      setup([moderate]);
+      expect(screen.getByText('Moderate')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: `Show what to do: ${moderate.headline}` }));
+
+      expect(screen.getByText('MOWAS · Official text in German')).toBeTruthy();
+    });
+  });
+
   it('renders nothing when there are no warnings', () => {
     const { container } = setup([]);
 

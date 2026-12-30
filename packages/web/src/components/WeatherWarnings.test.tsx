@@ -114,6 +114,27 @@ describe('WeatherWarningList', () => {
     expect(container.innerHTML).toBe('');
   });
 
+  it('keeps the order the warnings are served in', () => {
+    render(
+      <WeatherWarningList
+        alerts={[
+          alert({ severity: 'moderate', headline: 'Erste' }),
+          alert({ severity: 'extreme', headline: 'Zweite' }),
+          alert({ severity: 'severe', headline: 'Dritte' }),
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole('listitem').map((row) => row.querySelector('bdi')?.textContent)).toEqual(['Erste', 'Zweite', 'Dritte']);
+  });
+
+  it('tints the row of a warning of unknown severity like the lowest level', () => {
+    render(<WeatherWarningList alerts={[alert({ severity: 'minor' })]} />);
+    const row = screen.getByRole('listitem');
+    for (const cls of ['bg-orange-50', 'border-orange-300', 'dark:bg-orange-950', 'dark:border-orange-800']) {
+      expect(row.classList.contains(cls), row.className).toBe(true);
+    }
+  });
+
   it('calls a warning of unknown severity a weather warning, claiming no level', () => {
     render(<WeatherWarningList alerts={[alert({ severity: 'minor' })]} />);
     expect(screen.getByText('Weather warning')).toBeTruthy();
