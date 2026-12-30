@@ -9,7 +9,7 @@ import { api, type AirQualityStation, type ApiResponse } from '../lib/api.js';
 export function useAirQualityStations(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<AirQualityStation[] | null>>({
     queryKey: ['air-quality-stations', cityId],
-    queryFn: () => api.getAirQualityStations(cityId),
+    queryFn: ({ signal }) => api.getAirQualityStations(cityId, signal),
     enabled,
     refetchInterval: 15 * 60 * 1000,
     refetchIntervalInBackground: false,

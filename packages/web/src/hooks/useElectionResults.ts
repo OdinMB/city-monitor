@@ -10,7 +10,7 @@ import { api, type ApiResponse, type ElectionResults } from '../lib/api.js';
 export function useElectionResults(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<ElectionResults | null>>({
     queryKey: ['election-results', cityId],
-    queryFn: () => api.getElectionResults(cityId),
+    queryFn: ({ signal }) => api.getElectionResults(cityId, signal),
     enabled,
     staleTime: Infinity,
     gcTime: 30 * 60 * 1000,
@@ -21,7 +21,7 @@ export function useElectionResults(cityId: string, enabled: boolean) {
 export function useElectionGeojson(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<GeoJSON.FeatureCollection | null>>({
     queryKey: ['election-results', cityId, 'geojson'],
-    queryFn: () => api.getElectionGeojson(cityId),
+    queryFn: ({ signal }) => api.getElectionGeojson(cityId, signal),
     enabled,
     staleTime: Infinity,
     gcTime: 30 * 60 * 1000,

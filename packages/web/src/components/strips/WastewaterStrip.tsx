@@ -4,6 +4,7 @@ import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useWastewater } from '../../hooks/useWastewater.js';
 import { useRespiratoryCases } from '../../hooks/useRespiratoryCases.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatCompactReading, formatCount, formatDecimal, withUnit } from '../../lib/format-value.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
@@ -142,7 +143,9 @@ const FRESH_MAX_AGE = staleAfter('wastewater');
 
 export function WastewaterStrip({ expanded }: { expanded: boolean }) {
   const { id: cityId, features } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useWastewater(cityId);
+  const query = useWastewater(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   // Only a city-state has them: the RKI counts by Land (.context/wastewater.md)
   const { data: cases } = useRespiratoryCases(cityId, features.includes('respiratoryCases'));
   const { t, i18n } = useTranslation();
@@ -150,7 +153,7 @@ export function WastewaterStrip({ expanded }: { expanded: boolean }) {
   const locale = i18n.language;
 
   if (isLoading) return <Skeleton lines={2} />;
-  if (isError) return <StripErrorFallback domain={t('panel.wastewater.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.wastewater.title')} onRetry={refetch} />;
   if (!data) return <p className="text-sm text-muted py-2 text-center">{t('panel.wastewater.empty')}</p>;
 
   if (!expanded) {
@@ -189,7 +192,7 @@ export function WastewaterStrip({ expanded }: { expanded: boolean }) {
             ))}
           </div>
         </div>
-        <TileFooter stale={isStale}>
+        <TileFooter stale={isStale} refreshFailed={refreshFailed}>
           {t('panel.wastewater.sampleDate', { date: formatSampleDate(data.sampleDate, locale) })}
           {agoText && (' · ' + t('stale.updated', { time: agoText }))}
         </TileFooter>
@@ -232,7 +235,7 @@ export function WastewaterStrip({ expanded }: { expanded: boolean }) {
         ))}
       </div>
       {cases && cases.pathogens.length > 0 && <ReportedCases data={cases} locale={locale} />}
-      <TileFooter stale={isStale}>
+      <TileFooter stale={isStale} refreshFailed={refreshFailed}>
         {t('panel.wastewater.sampleDate', { date: formatSampleDate(data.sampleDate, locale) })}
         {agoText && (' · ' + t('stale.updated', { time: agoText }))}
       </TileFooter>

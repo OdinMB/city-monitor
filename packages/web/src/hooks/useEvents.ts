@@ -5,7 +5,7 @@ import { api, type CityEvent, type ApiResponse } from '../lib/api.js';
 export function useEvents(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<CityEvent[]>>({
     queryKey: ['events', cityId],
-    queryFn: () => api.getEvents(cityId),
+    queryFn: ({ signal }) => api.getEvents(cityId, signal),
     enabled,
     refetchInterval: 30 * 60 * 1000,
     refetchIntervalInBackground: false,

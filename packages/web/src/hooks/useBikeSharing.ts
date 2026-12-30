@@ -9,7 +9,7 @@ import { api, type ApiResponse, type BikeSharingData } from '../lib/api.js';
 export function useBikeSharing(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<BikeSharingData | null>>({
     queryKey: ['bike-sharing', cityId],
-    queryFn: () => api.getBikeSharing(cityId),
+    queryFn: ({ signal }) => api.getBikeSharing(cityId, signal),
     enabled,
     staleTime: 2 * 60 * 1000,
     refetchInterval: 5 * 60 * 1000,

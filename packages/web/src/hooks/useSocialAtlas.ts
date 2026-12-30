@@ -4,7 +4,7 @@ import { api, type ApiResponse } from '../lib/api.js';
 export function useSocialAtlas(cityId: string, enabled: boolean) {
   const query = useQuery<ApiResponse<GeoJSON.FeatureCollection | null>>({
     queryKey: ['social-atlas', cityId],
-    queryFn: () => api.getSocialAtlas(cityId),
+    queryFn: ({ signal }) => api.getSocialAtlas(cityId, signal),
     enabled,
     refetchInterval: 24 * 60 * 60 * 1000,
     refetchIntervalInBackground: false,

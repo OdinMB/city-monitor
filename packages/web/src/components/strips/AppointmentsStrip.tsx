@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useAppointments } from '../../hooks/useAppointments.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { safeUrl } from '../../lib/safe-url.js';
 import { forwardArrow } from '../../lib/bidi.js';
@@ -63,7 +64,9 @@ const FRESH_MAX_AGE = staleAfter('appointments');
 
 export function AppointmentsStrip({ expanded = false, onExpand }: { expanded?: boolean; onExpand?: () => void }) {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useAppointments(cityId);
+  const query = useAppointments(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const arrow = forwardArrow(i18n.language);
@@ -71,7 +74,7 @@ export function AppointmentsStrip({ expanded = false, onExpand }: { expanded?: b
   if (isLoading) {
     return <Skeleton lines={4} />;
   }
-  if (isError) return <StripErrorFallback domain={t('panel.appointments.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.appointments.title')} onRetry={refetch} />;
 
   if (!data || data.services.length === 0) {
     return (
@@ -155,7 +158,7 @@ export function AppointmentsStrip({ expanded = false, onExpand }: { expanded?: b
           </a>
         </div>
       </div>
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }

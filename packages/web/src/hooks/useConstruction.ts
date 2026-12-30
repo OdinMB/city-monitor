@@ -5,7 +5,7 @@ import { api, type ConstructionSite, type ApiResponse } from '../lib/api.js';
 export function useConstruction(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<ConstructionSite[]>>({
     queryKey: ['construction', cityId],
-    queryFn: () => api.getConstruction(cityId),
+    queryFn: ({ signal }) => api.getConstruction(cityId, signal),
     enabled,
     refetchInterval: 15 * 60 * 1000,
     refetchIntervalInBackground: false,

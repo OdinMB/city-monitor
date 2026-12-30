@@ -9,7 +9,7 @@ import { api, type ApiResponse, type TrafficAccidentData } from '../lib/api.js';
 export function useTrafficAccidents(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<TrafficAccidentData | null>>({
     queryKey: ['traffic-accidents', cityId],
-    queryFn: () => api.getTrafficAccidents(cityId),
+    queryFn: ({ signal }) => api.getTrafficAccidents(cityId, signal),
     enabled,
     staleTime: Infinity,
     gcTime: 30 * 60 * 1000,

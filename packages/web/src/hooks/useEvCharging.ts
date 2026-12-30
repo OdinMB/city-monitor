@@ -10,7 +10,7 @@ import { api, type ApiResponse, type EvChargingData } from '../lib/api.js';
 export function useEvCharging(cityId: string, enabled: boolean, live: boolean) {
   return useQuery<ApiResponse<EvChargingData | null>>({
     queryKey: ['ev-charging', cityId],
-    queryFn: () => api.getEvCharging(cityId),
+    queryFn: ({ signal }) => api.getEvCharging(cityId, signal),
     enabled,
     staleTime: live ? 2 * 60 * 1000 : 6 * 60 * 60 * 1000,
     refetchInterval: live ? 5 * 60 * 1000 : false,

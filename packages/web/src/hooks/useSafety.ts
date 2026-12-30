@@ -5,7 +5,7 @@ import { api, type SafetyReport, type ApiResponse } from '../lib/api.js';
 export function useSafety(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<SafetyReport[]>>({
     queryKey: ['safety', cityId],
-    queryFn: () => api.getSafety(cityId),
+    queryFn: ({ signal }) => api.getSafety(cityId, signal),
     enabled,
     refetchInterval: 10 * 60 * 1000,
     refetchIntervalInBackground: false,

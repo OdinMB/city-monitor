@@ -658,7 +658,8 @@
   },
   "stale": {
     "updated": "تم التحديث {{time}}",
-    "outdated": "قديمة"
+    "outdated": "قديمة",
+    "refreshFailed": "تعذّر التحديث"
   },
   "time": {
     "justNow": "الآن",

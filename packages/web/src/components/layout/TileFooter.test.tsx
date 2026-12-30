@@ -25,4 +25,25 @@ describe('TileFooter', () => {
     render(<TileFooter stale>Aktualisiert vor 3 Std.</TileFooter>);
     expect(screen.getByText('· veraltet')).toBeTruthy();
   });
+
+  it('notes a failed refresh beside the time of the data still shown', () => {
+    render(<TileFooter refreshFailed>Updated 3 min ago</TileFooter>);
+    expect(screen.getByText('Updated 3 min ago')).toBeTruthy();
+    expect(screen.getByText("· couldn't refresh")).toBeTruthy();
+  });
+
+  it('adds no refresh note while refreshing works', () => {
+    render(<TileFooter>Updated 3 min ago</TileFooter>);
+    expect(screen.queryByText(/refresh/)).toBeNull();
+  });
+
+  it.each([
+    ['de', '· Aktualisierung fehlgeschlagen'],
+    ['tr', '· yenilenemedi'],
+    ['ar', '· تعذّر التحديث'],
+  ])('notes the failed refresh in the reader\'s language (%s)', async (lang, text) => {
+    await i18n.changeLanguage(lang);
+    render(<TileFooter refreshFailed>…</TileFooter>);
+    expect(screen.getByText(text)).toBeTruthy();
+  });
 });

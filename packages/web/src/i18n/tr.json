@@ -629,7 +629,8 @@
   },
   "stale": {
     "updated": "Güncellendi {{time}}",
-    "outdated": "güncel değil"
+    "outdated": "güncel değil",
+    "refreshFailed": "yenilenemedi"
   },
   "time": {
     "justNow": "az önce",

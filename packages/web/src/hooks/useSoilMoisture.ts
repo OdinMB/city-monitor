@@ -6,7 +6,7 @@ import { FEED_TIMINGS } from '../lib/freshness.js';
 export function useSoilMoisture(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<SoilMoistureData | null>>({
     queryKey: ['soil-moisture', cityId],
-    queryFn: () => api.getSoilMoisture(cityId),
+    queryFn: ({ signal }) => api.getSoilMoisture(cityId, signal),
     enabled,
     refetchInterval: FEED_TIMINGS.soilMoisture.refetch,
     refetchIntervalInBackground: false,

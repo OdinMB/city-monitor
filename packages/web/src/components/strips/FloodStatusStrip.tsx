@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useFloodStatus } from '../../hooks/useFloodStatus.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { safeUrl } from '../../lib/safe-url.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
@@ -112,12 +113,14 @@ const FRESH_MAX_AGE = staleAfter('floodStatus');
 
 export function FloodStatusStrip() {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useFloodStatus(cityId);
+  const query = useFloodStatus(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t } = useTranslation();
   const { isStale } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
   if (isLoading) return <Skeleton lines={3} />;
-  if (isError) return <StripErrorFallback domain={t('panel.floodStatus.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.floodStatus.title')} onRetry={refetch} />;
   if (!data || data.gauges.length === 0) {
     return <p className="text-sm text-muted py-2 text-center">{t('panel.floodStatus.empty')}</p>;
   }
@@ -136,7 +139,7 @@ export function FloodStatusStrip() {
           )}
         </div>
       </div>
-      <TileFooter stale={isStale}>
+      <TileFooter stale={isStale} refreshFailed={refreshFailed}>
         <span>
           <a href={LHP_URL} target="_blank" rel="noopener noreferrer" className="hover:underline" lang="de">{LHP_CREDIT}</a>
           {' · '}

@@ -9,7 +9,7 @@ import { useLiftOutages } from './useLiftOutages.js';
 export function useHospitals(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<HospitalData | null>>({
     queryKey: ['hospitals', cityId],
-    queryFn: () => api.getHospitals(cityId),
+    queryFn: ({ signal }) => api.getHospitals(cityId, signal),
     enabled,
     refetchInterval: 24 * 60 * 60 * 1000,
     refetchIntervalInBackground: false,

@@ -4,7 +4,7 @@ import { api, type PollenForecast, type ApiResponse } from '../lib/api.js';
 export function usePollen(cityId: string) {
   const query = useQuery<ApiResponse<PollenForecast | null>>({
     queryKey: ['pollen', cityId],
-    queryFn: () => api.getPollen(cityId),
+    queryFn: ({ signal }) => api.getPollen(cityId, signal),
     refetchInterval: 60 * 60 * 1000,            // 1 hour
     refetchIntervalInBackground: false,
     staleTime: 30 * 60 * 1000,                  // 30 min

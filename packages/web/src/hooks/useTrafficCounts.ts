@@ -9,7 +9,7 @@ import { api, type ApiResponse, type TrafficCountData } from '../lib/api.js';
 export function useTrafficCounts(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<TrafficCountData | null>>({
     queryKey: ['traffic-counts', cityId],
-    queryFn: () => api.getTrafficCounts(cityId),
+    queryFn: ({ signal }) => api.getTrafficCounts(cityId, signal),
     enabled,
     staleTime: 5 * 60 * 1000,
     refetchInterval: 15 * 60 * 1000,

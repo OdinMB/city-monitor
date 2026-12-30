@@ -7,7 +7,7 @@ export function useBootstrap(cityId: string) {
 
   const query = useQuery<BootstrapData>({
     queryKey: ['bootstrap', cityId],
-    queryFn: () => api.getBootstrap(cityId),
+    queryFn: ({ signal }) => api.getBootstrap(cityId, signal),
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
   });

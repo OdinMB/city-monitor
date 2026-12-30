@@ -4,7 +4,7 @@ import { api, type WeatherData, type ApiResponse } from '../lib/api.js';
 export function useWeather(cityId: string) {
   const query = useQuery<ApiResponse<WeatherData>>({
     queryKey: ['weather', cityId],
-    queryFn: () => api.getWeather(cityId),
+    queryFn: ({ signal }) => api.getWeather(cityId, signal),
     refetchInterval: 15 * 60 * 1000,
     refetchIntervalInBackground: false,
     staleTime: 5 * 60 * 1000,

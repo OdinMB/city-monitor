@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useLaborMarket } from '../../hooks/useLaborMarket.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatYoy } from '../../lib/format-stats.js';
 import { formatCount, formatPercent } from '../../lib/format-value.js';
@@ -45,12 +46,14 @@ function RateBlock({ label, rate, count, yoyPercent, accent }: {
 
 export function LaborMarketStrip() {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useLaborMarket(cityId);
+  const query = useLaborMarket(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
   if (isLoading) return <Skeleton lines={2} />;
-  if (isError) return <StripErrorFallback domain={t('panel.laborMarket.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.laborMarket.title')} onRetry={refetch} />;
   if (!data) return <p className="text-sm text-muted py-2 text-center">{t('panel.laborMarket.empty')}</p>;
 
   return (
@@ -78,7 +81,7 @@ export function LaborMarketStrip() {
           accent="text-red-600 dark:text-red-400"
         />
       </div>
-      <TileFooter stale={isStale}>{data.reportMonth}{agoText && (' · ' + t('stale.updated', { time: agoText }))}</TileFooter>
+      <TileFooter stale={isStale} refreshFailed={refreshFailed}>{data.reportMonth}{agoText && (' · ' + t('stale.updated', { time: agoText }))}</TileFooter>
     </>
   );
 }

@@ -4,6 +4,7 @@ import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useEvents } from '../../hooks/useEvents.js';
 import { useTabKeys } from '../../hooks/useTabKeys.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { safeUrl } from '../../lib/safe-url.js';
 import { forwardArrow } from '../../lib/bidi.js';
@@ -156,7 +157,9 @@ function EventCard({ event, lang, t }: { event: CityEvent; lang: string; t: (key
 
 export function EventsStrip() {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useEvents(cityId);
+  const query = useEvents(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
@@ -282,7 +285,7 @@ export function EventsStrip() {
         </div>
       )}
 
-      {isError && <StripErrorFallback domain={t('panel.events.title')} onRetry={refetch} />}
+      {loadFailed && <StripErrorFallback domain={t('panel.events.title')} onRetry={refetch} />}
 
       <div id="events-panel" role="tabpanel" aria-labelledby={`events-cat-tab-${resolvedCategory}`} className="flex-1 min-h-0 max-h-[300px] overflow-y-auto scrollbar-thin pe-2">
         {isLoading ? (
@@ -309,7 +312,7 @@ export function EventsStrip() {
           </a>
         </p>
       )}
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }

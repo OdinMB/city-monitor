@@ -5,7 +5,7 @@ import { api, type AedLocation, type ApiResponse } from '../lib/api.js';
 export function useAeds(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<AedLocation[]>>({
     queryKey: ['aeds', cityId],
-    queryFn: () => api.getAeds(cityId),
+    queryFn: ({ signal }) => api.getAeds(cityId, signal),
     enabled,
     refetchInterval: 24 * 60 * 60 * 1000,
     refetchIntervalInBackground: false,

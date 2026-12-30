@@ -5,7 +5,7 @@ import type { CouncilMeeting } from '@city-monitor/shared';
 export function useCouncilMeetings(cityId: string) {
   const query = useQuery<ApiResponse<CouncilMeeting[] | null>>({
     queryKey: ['council-meetings', cityId],
-    queryFn: () => api.getCouncilMeetings(cityId),
+    queryFn: ({ signal }) => api.getCouncilMeetings(cityId, signal),
     refetchInterval: 60 * 60 * 1000,            // 1 hour
     refetchIntervalInBackground: false,
     staleTime: 30 * 60 * 1000,                  // 30 min

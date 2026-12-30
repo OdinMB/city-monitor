@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useSafety } from '../../hooks/useSafety.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatRelativeTimeI18n } from '../../lib/format-time.js';
 import { safeUrl } from '../../lib/safe-url.js';
@@ -50,12 +51,14 @@ function ReportRow({ report }: { report: SafetyReport }) {
  */
 export function PoliceStrip({ expanded = false }: { expanded?: boolean }) {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useSafety(cityId);
+  const query = useSafety(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
   if (isLoading) return <Skeleton lines={5} />;
-  if (isError) return <StripErrorFallback domain={t('panel.police.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.police.title')} onRetry={refetch} />;
 
   const reports = (data ?? []).slice(0, expanded ? EXPANDED_REPORTS : COLLAPSED_REPORTS);
 
@@ -70,7 +73,7 @@ export function PoliceStrip({ expanded = false }: { expanded?: boolean }) {
           </ul>
         )}
       </div>
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }

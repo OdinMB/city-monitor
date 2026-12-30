@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useBathing } from '../../hooks/useBathing.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatDecimal, withUnit } from '../../lib/format-value.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
@@ -61,7 +62,9 @@ const FRESH_MAX_AGE = staleAfter('bathing');
 
 export function BathingStrip({ expanded = true }: { expanded?: boolean }) {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useBathing(cityId);
+  const query = useBathing(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
@@ -97,7 +100,7 @@ export function BathingStrip({ expanded = true }: { expanded?: boolean }) {
   if (isLoading) {
     return <Skeleton lines={3} />;
   }
-  if (isError) return <StripErrorFallback domain={t('panel.bathing.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.bathing.title')} onRetry={refetch} />;
 
   if (!data || data.length === 0) {
     return <p className="text-sm text-muted py-2 text-center">{t('panel.bathing.empty')}</p>;
@@ -144,7 +147,7 @@ export function BathingStrip({ expanded = true }: { expanded?: boolean }) {
           )}
         </div>
       </div>
-      <TileFooter stale={isStale}>
+      <TileFooter stale={isStale} refreshFailed={refreshFailed}>
         {latestMeasuredAt && t('panel.bathing.measuredAt', { date: new Date(latestMeasuredAt + 'T00:00:00Z').toLocaleDateString(i18n.language, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) })}
         {latestMeasuredAt && agoText && ' · '}
         {agoText && t('stale.updated', { time: agoText })}

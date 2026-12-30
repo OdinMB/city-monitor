@@ -4,7 +4,7 @@ import { api, type AirQualityGridPoint, type ApiResponse } from '../lib/api.js';
 export function useAirQualityGrid(cityId: string) {
   const query = useQuery<ApiResponse<AirQualityGridPoint[]>>({
     queryKey: ['air-quality-grid', cityId],
-    queryFn: () => api.getAirQualityGrid(cityId),
+    queryFn: ({ signal }) => api.getAirQualityGrid(cityId, signal),
     refetchInterval: 30 * 60 * 1000,
     refetchIntervalInBackground: false,
     staleTime: 15 * 60 * 1000,

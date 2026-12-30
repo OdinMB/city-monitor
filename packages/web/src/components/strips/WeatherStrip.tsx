@@ -4,6 +4,7 @@ import type { CurrentWeather, DwdUvForecast } from '@city-monitor/shared';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useWeather } from '../../hooks/useWeather.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { getWeatherInfo } from '../../lib/weather-codes.js';
 import { getUvLevel } from '../../lib/uv-levels.js';
@@ -81,7 +82,9 @@ function CurrentConditions({ current, uv }: { current: CurrentWeather; uv: DwdUv
 
 export function WeatherStrip({ expanded }: { expanded: boolean }) {
   const { id: cityId, timezone } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useWeather(cityId);
+  const query = useWeather(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
@@ -92,7 +95,7 @@ export function WeatherStrip({ expanded }: { expanded: boolean }) {
   }, [rawHourly, timezone]);
 
   if (isLoading) return <Skeleton lines={2} />;
-  if (isError) return <StripErrorFallback domain={t('panel.weather.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.weather.title')} onRetry={refetch} />;
 
   // The API answers `current: null` when it has no stored weather
   const current: CurrentWeather | null = data?.current ?? null;
@@ -168,7 +171,7 @@ export function WeatherStrip({ expanded }: { expanded: boolean }) {
 
         </>
       )}
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }

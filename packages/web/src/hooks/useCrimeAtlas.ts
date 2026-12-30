@@ -10,7 +10,7 @@ import { api, type ApiResponse, type CrimeAtlasData } from '../lib/api.js';
 export function useCrimeAtlas(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<CrimeAtlasData | null>>({
     queryKey: ['crime-atlas', cityId],
-    queryFn: () => api.getCrimeAtlas(cityId),
+    queryFn: ({ signal }) => api.getCrimeAtlas(cityId, signal),
     enabled,
     staleTime: Infinity,
     gcTime: 30 * 60 * 1000,

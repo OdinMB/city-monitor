@@ -9,7 +9,7 @@ import type { HistoryPoint } from '../lib/api.js';
 export function useWeatherHistory(cityId: string, enabled: boolean) {
   return useQuery<HistoryPoint[]>({
     queryKey: ['weather-history', cityId],
-    queryFn: async () => (await api.getWeatherHistory(cityId, '7d')).data,
+    queryFn: async ({ signal }) => (await api.getWeatherHistory(cityId, '7d', signal)).data,
     enabled,
     staleTime: 30 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
@@ -20,7 +20,7 @@ export function useWeatherHistory(cityId: string, enabled: boolean) {
 export function useWaterLevelHistory(cityId: string, enabled: boolean) {
   return useQuery<HistoryPoint[]>({
     queryKey: ['water-level-history', cityId],
-    queryFn: async () => (await api.getWaterLevelHistory(cityId, '7d')).data,
+    queryFn: async ({ signal }) => (await api.getWaterLevelHistory(cityId, '7d', signal)).data,
     enabled,
     staleTime: 15 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
@@ -31,7 +31,7 @@ export function useWaterLevelHistory(cityId: string, enabled: boolean) {
 export function useLaborMarketHistory(cityId: string, enabled: boolean) {
   return useQuery<HistoryPoint[]>({
     queryKey: ['labor-market-history', cityId],
-    queryFn: async () => (await api.getLaborMarketHistory(cityId, '365d')).data,
+    queryFn: async ({ signal }) => (await api.getLaborMarketHistory(cityId, '365d', signal)).data,
     enabled,
     staleTime: 24 * 60 * 60 * 1000,
     gcTime: 48 * 60 * 60 * 1000,

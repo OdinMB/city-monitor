@@ -9,7 +9,7 @@ import { api, type ApiResponse, type TelraamCountsData } from '../lib/api.js';
 export function useTelraamCounts(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<TelraamCountsData | null>>({
     queryKey: ['telraam-counts', cityId],
-    queryFn: () => api.getTelraamCounts(cityId),
+    queryFn: ({ signal }) => api.getTelraamCounts(cityId, signal),
     enabled,
     staleTime: 60 * 60 * 1000,
     refetchInterval: enabled ? 60 * 60 * 1000 : false,

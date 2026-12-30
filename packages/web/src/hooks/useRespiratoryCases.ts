@@ -5,7 +5,7 @@ import { api, type RespiratoryCases, type ApiResponse } from '../lib/api.js';
 export function useRespiratoryCases(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<RespiratoryCases | null>>({
     queryKey: ['respiratory-cases', cityId],
-    queryFn: () => api.getRespiratoryCases(cityId),
+    queryFn: ({ signal }) => api.getRespiratoryCases(cityId, signal),
     enabled,
     refetchInterval: 24 * 60 * 60 * 1000,
     refetchIntervalInBackground: false,

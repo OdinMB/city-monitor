@@ -4,6 +4,7 @@ import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useBudget } from '../../hooks/useBudget.js';
 import { useTabKeys } from '../../hooks/useTabKeys.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatCompactAmount, formatPercent } from '../../lib/format-value.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
@@ -180,7 +181,9 @@ const FRESH_MAX_AGE = staleAfter('budget');
 
 export function BudgetStrip() {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useBudget(cityId);
+  const query = useBudget(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const [mode, setMode] = useState<Mode>('city');
@@ -201,7 +204,7 @@ export function BudgetStrip() {
   const { setTabRef: setModeRef, onKeyDown: onModeKeyDown } = useTabKeys(modes.length, modeIdx, selectModeByIdx);
 
   if (isLoading) return <Skeleton lines={3} />;
-  if (isError) return <StripErrorFallback domain={t('panel.budget.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.budget.title')} onRetry={refetch} />;
   if (!data || data.areas.length === 0) {
     return <p className="text-sm text-muted py-2 text-center">{t('panel.budget.empty')}</p>;
   }
@@ -248,7 +251,7 @@ export function BudgetStrip() {
         />
         )}
       </div>
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }
