@@ -8,7 +8,7 @@ import { useWarningsInForce } from '../../hooks/useWarningsInForce.js';
 import { getWeatherInfo } from '../../lib/weather-codes.js';
 import { getAqiLevel } from '../../lib/aqi.js';
 import { formatDegrees } from '../../lib/format-value.js';
-import { highestWarningLevel } from '../../lib/weather-warnings.js';
+import { fromWeatherAlert, highestWarningLevel } from '../../lib/official-warnings.js';
 import { WarningLevelBadge } from '../WeatherWarnings.js';
 import { Popover } from './Popover.js';
 import { WeatherPopover } from './WeatherPopover.js';
@@ -31,7 +31,7 @@ export function TopBar() {
     ? getAqiLevel(airQuality.current.europeanAqi)
     : null;
   const temp = current ? Math.round(current.temp) : null;
-  const warning = highestWarningLevel(useWarningsInForce(weather?.alerts ?? []));
+  const warning = highestWarningLevel(useWarningsInForce(weather?.alerts ?? []).map(fromWeatherAlert));
   const weatherName = `${t('panel.weather.title')}: ${temp}°${warning ? `, ${t(`panel.weather.warning.level.${warning}`)}` : ''}`;
   const aqi = airQuality?.current ? Math.round(airQuality.current.europeanAqi) : null;
   const aqiLevelText = aqiLevel ? t(`panel.airQuality.level.${aqiLevel.label}`) : '';

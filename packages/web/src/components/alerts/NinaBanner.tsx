@@ -2,40 +2,10 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useNina } from '../../hooks/useNina.js';
-import type { NinaWarning } from '../../lib/api.js';
-
-// Colour roles (globals.css), each pair at 4.5:1 for the banner's 12px text.
-const SEVERITY_STYLES: Record<string, string> = {
-  extreme: 'alert-extreme',
-  severe: 'alert-severe',
-  moderate: 'alert-moderate',
-  minor: 'alert-minor',
-};
-
-const SEVERITY_ICONS: Record<string, string> = {
-  extreme: '🚨',
-  severe: '⚠️',
-  moderate: '⚠️',
-  minor: 'ℹ️',
-};
+import { WARNING_LEVEL_STYLES, fromNinaWarning, isUrgent, type DismissibleWarning } from '../../lib/official-warnings.js';
 
 // min-w-6 min-h-6: each button is at least a 24px tap target (WCAG 2.5.8).
 const BUTTON = 'inline-flex items-center justify-center min-w-6 min-h-6 p-1 rounded hover:bg-white/20 text-xs';
-
-/**
- * Severe and extreme warnings open with what to do in view. Minor and moderate
- * ones, and an all-clear (message type Cancel) of any severity, stay one line
- * until expanded. An update (type Update) is the current text of its warning,
- * so it is treated by its severity like any other.
- */
-function isUrgent(warning: NinaWarning): boolean {
-  return (warning.severity === 'severe' || warning.severity === 'extreme') && !/^cancel$/i.test(warning.type);
-}
-
-/** A dismissal holds for one version of a warning: once it is updated, it shows again. */
-function dismissalKey(warning: NinaWarning): string {
-  return `${warning.id}@${warning.version}`;
-}
 
 /** Dismissal keys by city id, as stored. */
 type Dismissals = Record<string, string[]>;
@@ -67,9 +37,9 @@ function writeDismissals(dismissals: Dismissals) {
 }
 
 /** The keys of warnings the city's current list holds; all of them while there is no current list. */
-function keepListed(keys: string[], current: NinaWarning[] | null): string[] {
+function keepListed(keys: string[], current: DismissibleWarning[] | null): string[] {
   if (!current) return keys;
-  const listed = new Set(current.map(dismissalKey));
+  const listed = new Set(current.map((warning) => warning.dismissalKey));
   return keys.filter((key) => listed.has(key));
 }
 
@@ -85,7 +55,7 @@ function withCityKeys(dismissals: Dismissals, cityId: string, keys: string[]): D
  * version) are dropped from storage, so it keeps only what can still hide
  * something. A placeholder list is another city's, shown while this one loads.
  */
-function useDismissals(cityId: string, warnings: NinaWarning[] | undefined, listIsCurrent: boolean) {
+function useDismissals(cityId: string, warnings: DismissibleWarning[] | undefined, listIsCurrent: boolean) {
   const [dismissals, setDismissals] = useState(readDismissals);
   const current = warnings && listIsCurrent ? warnings : null;
   const dismissed = useMemo(() => keepListed(dismissals[cityId] ?? [], current), [dismissals, cityId, current]);
@@ -99,8 +69,8 @@ function useDismissals(cityId: string, warnings: NinaWarning[] | undefined, list
   }, [dismissed, cityId, current]);
 
   const dismiss = useCallback(
-    (warning: NinaWarning) => {
-      setDismissals((prev) => ({ ...prev, [cityId]: [...(prev[cityId] ?? []), dismissalKey(warning)] }));
+    (warning: DismissibleWarning) => {
+      setDismissals((prev) => ({ ...prev, [cityId]: [...(prev[cityId] ?? []), warning.dismissalKey] }));
     },
     [cityId],
   );
@@ -110,37 +80,38 @@ function useDismissals(cityId: string, warnings: NinaWarning[] | undefined, list
 
 export function NinaBanner() {
   const { id: cityId, country } = useCityConfig();
-  const { data: warnings, isPlaceholderData } = useNina(cityId);
+  const { data: served, isPlaceholderData } = useNina(cityId);
+  // Mapped once per list, so the dismissals' effect runs only when the list changes.
+  const warnings = useMemo(() => served?.map(fromNinaWarning), [served]);
   const { dismissed, dismiss } = useDismissals(cityId, warnings, !isPlaceholderData);
 
   // Only show for German cities
   if (country !== 'DE') return null;
 
-  const active = (warnings ?? []).filter((w) => !dismissed.includes(dismissalKey(w)));
+  const active = (warnings ?? []).filter((w) => !dismissed.includes(w.dismissalKey));
   if (active.length === 0) return null;
 
   return (
     <div className="space-y-2" aria-live="polite">
       {active.map((warning) => (
-        <NinaWarningCard key={dismissalKey(warning)} warning={warning} onDismiss={dismiss} />
+        <NinaWarningCard key={warning.dismissalKey} warning={warning} onDismiss={dismiss} />
       ))}
     </div>
   );
 }
 
-function NinaWarningCard({ warning, onDismiss }: { warning: NinaWarning; onDismiss: (warning: NinaWarning) => void }) {
+function NinaWarningCard({ warning, onDismiss }: { warning: DismissibleWarning; onDismiss: (warning: DismissibleWarning) => void }) {
   const { t, i18n } = useTranslation();
   const urgent = isUrgent(warning);
   const [expanded, setExpanded] = useState(urgent);
-  const style = SEVERITY_STYLES[warning.severity] ?? SEVERITY_STYLES.minor;
-  const icon = SEVERITY_ICONS[warning.severity] ?? '';
-  const severity = t(`nina.severity.${warning.severity}`, warning.severity);
+  const { banner: style, icon } = WARNING_LEVEL_STYLES[warning.level];
+  const severity = t(`nina.severity.${warning.level}`, warning.level);
   const headline = warning.headline;
   const toggleLabel = warning.instruction
     ? t(expanded ? 'nina.hideInstruction' : 'nina.showInstruction', { headline })
     : t(expanded ? 'nina.hideDetails' : 'nina.showDetails', { headline });
   // The warning is not translated: outside German, say that it is the official text.
-  const meta = [warning.source.toUpperCase(), urgent ? severity : null, i18n.language === 'de' ? null : t('nina.officialGerman')]
+  const meta = [warning.sender.toUpperCase(), urgent ? severity : null, i18n.language === 'de' ? null : t('nina.officialGerman')]
     .filter(Boolean)
     .join(' · ');
 
