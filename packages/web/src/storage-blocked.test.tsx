@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import type { NinaWarning } from '@city-monitor/shared';
 import { CityProvider } from './hooks/CityProvider.js';
-import { NinaBanner } from './components/alerts/NinaBanner.js';
+import { WarningBanner } from './components/alerts/WarningBanner.js';
 import { MobileLayerDrawer } from './components/sidebar/MobileLayerDrawer.js';
 import { ShortcutToast } from './components/layout/ShortcutToast.js';
 
@@ -214,8 +214,8 @@ describe.each(['property', 'methods'] as const)('with browser storage blocked (%
     expect(runThemePreloadScript()).toContain('dark-matter');
   });
 
-  it('shows and dismisses NINA warnings', () => {
-    render(<NinaBanner />, { wrapper: cityWrapper() });
+  it('shows and dismisses official warnings', () => {
+    render(<WarningBanner />, { wrapper: cityWrapper() });
 
     fireEvent.click(screen.getByRole('button', { name: `Dismiss: ${warning.headline}` }));
 

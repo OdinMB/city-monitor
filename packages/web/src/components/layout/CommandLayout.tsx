@@ -3,7 +3,7 @@ import { useIsDesktop } from '../../hooks/useMediaQuery.js';
 import { useScrollParallax } from '../../hooks/useScrollParallax.js';
 import { Sidebar } from '../sidebar/Sidebar.js';
 import { MobileLayerDrawer } from '../sidebar/MobileLayerDrawer.js';
-import { NinaBanner } from '../alerts/NinaBanner.js';
+import { WarningBanner } from '../alerts/WarningBanner.js';
 import { NewsMarquee } from './NewsMarquee.js';
 import { TileSections } from './TileSections.js';
 import { Skeleton } from './Skeleton.js';
@@ -39,7 +39,7 @@ export function CommandLayout() {
       {isPhone && (
         <>
           <div className="p-4 empty:hidden">
-            <NinaBanner />
+            <WarningBanner />
           </div>
           <NewsMarquee reserveSpace />
         </>
@@ -61,7 +61,7 @@ export function CommandLayout() {
               at its foot. */}
           {!isPhone && (
             <div className="hero-warnings mt-12 mb-3 px-4 max-h-[calc(55%_-_3rem)] overflow-y-auto shrink-0 empty:hidden">
-              <NinaBanner />
+              <WarningBanner />
             </div>
           )}
           <div className="flex-1 min-h-0 relative">

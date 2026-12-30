@@ -120,7 +120,7 @@ const IN_PAGE_DIRECTION: { file: string; found: string; reason: string }[] = [
 const OWN_DIRECTION_IDIOM: { file: string; reason: string }[] = [
   { file: 'components/SourceText.tsx', reason: 'the source-text primitive itself' },
   { file: 'components/map/popups.ts', reason: 'sourceText(), its counterpart for popup HTML' },
-  { file: 'components/alerts/NinaBanner.tsx', reason: 'not moved to SourceText yet; each German part already sits in its own <bdi>' },
+  { file: 'components/alerts/WarningBanner.tsx', reason: 'not moved to SourceText yet; each German part already sits in its own <bdi>' },
   { file: 'components/layout/NewsMarquee.tsx', reason: 'not moved to SourceText yet; each German part already sits in its own <bdi>' },
 ];
 

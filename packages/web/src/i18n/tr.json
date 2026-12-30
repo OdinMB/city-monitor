@@ -1101,7 +1101,8 @@
     "hideInstruction": "Ne yapılması gerektiğini gizle: {{headline}}",
     "showDetails": "Ayrıntıları göster: {{headline}}",
     "hideDetails": "Ayrıntıları gizle: {{headline}}",
-    "officialGerman": "Almanca resmî metin"
+    "officialGerman": "Almanca resmî metin",
+    "dwd": "Deutscher Wetterdienst"
   },
   "support": {
     "title": "Bizi Destekle",

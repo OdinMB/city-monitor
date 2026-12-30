@@ -204,7 +204,7 @@
 @utility tag-line-other { background-color: var(--tag-line-other-bg); color: var(--tag-line-other-text); }
 
 /* Warning banners: alert-<severity> sets the solid background and the text on
-   it for an official warning (NinaBanner), by its severity. Every pair is at
+   it for an official warning (WarningBanner), by its severity. Every pair is at
    least 4.5:1 for the banner's 12px text, so the text stays at full opacity:
    white at 80-90% drops below 4.5:1 on red. */
 @utility alert-extreme { background-color: var(--alert-extreme-bg); color: var(--alert-extreme-text); }
@@ -417,9 +417,9 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
-/* Warning banners (NinaBanner): the accent ring vanishes on a red banner, so
+/* Warning banners (WarningBanner): the accent ring vanishes on a red banner, so
    use the banner's text colour, which has at least 4.5:1 on its background. */
-.nina-warning button:focus-visible {
+.warning-card button:focus-visible {
   outline-color: currentColor;
 }
 

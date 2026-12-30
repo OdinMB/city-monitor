@@ -1105,7 +1105,8 @@
     "hideInstruction": "Hide what to do: {{headline}}",
     "showDetails": "Show details: {{headline}}",
     "hideDetails": "Hide details: {{headline}}",
-    "officialGerman": "Official text in German"
+    "officialGerman": "Official text in German",
+    "dwd": "Deutscher Wetterdienst"
   },
   "support": {
     "title": "Support Us",

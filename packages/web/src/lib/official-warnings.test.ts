@@ -3,6 +3,8 @@ import i18n from 'i18next';
 import type { NinaWarning, WeatherAlert } from '@city-monitor/shared';
 import {
   WARNING_LEVEL_STYLES,
+  bannerWarnings,
+  dismissalKeySource,
   formatWarningEnd,
   fromNinaWarning,
   fromWeatherAlert,
@@ -10,6 +12,7 @@ import {
   isUrgent,
   warningLevelRank,
   weatherWarningLevel,
+  type OfficialWarning,
   type WarningLevel,
 } from './official-warnings.js';
 
@@ -83,7 +86,7 @@ describe('fromNinaWarning', () => {
 });
 
 describe('fromWeatherAlert', () => {
-  it('maps a weather warning to the common shape, with no start and no dismissal', () => {
+  it('maps a weather warning to the common shape, with no start', () => {
     expect(fromWeatherAlert(dwd)).toEqual({
       source: 'dwd',
       sender: 'dwd',
@@ -93,8 +96,83 @@ describe('fromWeatherAlert', () => {
       headline: dwd.headline,
       description: dwd.description,
       allClear: false,
-      dismissalKey: null,
+      dismissalKey: expect.stringMatching(/^dwd:[0-9a-f]{8}$/),
     });
+  });
+
+  it('gives the same warning the same dismissal key', () => {
+    expect(fromWeatherAlert({ ...dwd }).dismissalKey).toBe(fromWeatherAlert(dwd).dismissalKey);
+  });
+
+  it.each([
+    ['its level rises', { severity: 'severe' }],
+    ['its end moves', { validUntil: '2026-07-15T20:00:00.000Z' }],
+    ['its headline changes', { headline: 'Amtliche UNWETTERWARNUNG vor ORKANBÖEN' }],
+    ['its text changes', { description: 'Es treten Sturmböen um 85 km/h auf.' }],
+  ])('gives a warning a new dismissal key when %s', (_change, patch) => {
+    expect(fromWeatherAlert({ ...dwd, ...patch }).dismissalKey).not.toBe(fromWeatherAlert(dwd).dismissalKey);
+  });
+});
+
+describe('dismissalKeySource', () => {
+  it('tells whose warning a dismissal key belongs to', () => {
+    expect(dismissalKeySource(fromWeatherAlert(dwd).dismissalKey)).toBe('dwd');
+    expect(dismissalKeySource(fromNinaWarning(nina).dismissalKey)).toBe('nina');
+  });
+});
+
+describe('bannerWarnings', () => {
+  const dwdAt = (severity: string, headline = `Amtliche WARNUNG (${severity})`): WeatherAlert => ({ ...dwd, severity, headline });
+  const ninaAt = (severity: NinaWarning['severity'], id: string, patch: Partial<NinaWarning> = {}): NinaWarning => ({
+    ...nina,
+    id,
+    severity,
+    ...patch,
+  });
+  const shown = (warnings: OfficialWarning[]) => warnings.map((w) => `${w.source}:${w.level}${w.allClear ? ':clear' : ''}`);
+
+  it('adds the severe and extreme weather warnings to the civil-protection ones, not the moderate or unknown ones', () => {
+    const warnings = bannerWarnings([ninaAt('minor', 'mow.1')], [dwdAt('moderate'), dwdAt('severe'), dwdAt('extreme'), dwdAt('other')]);
+
+    expect(shown(warnings)).toEqual(['dwd:extreme', 'dwd:severe', 'nina:minor']);
+  });
+
+  it('puts the most serious first, civil protection before weather within a level, each in its served order', () => {
+    const warnings = bannerWarnings(
+      [ninaAt('moderate', 'mow.1'), ninaAt('severe', 'mow.2'), ninaAt('severe', 'mow.3')],
+      [dwdAt('severe', 'A'), dwdAt('extreme', 'B'), dwdAt('severe', 'C')],
+    );
+
+    expect(warnings.map((w) => (w.source === 'nina' ? w.dismissalKey.split('@')[0] : w.headline))).toEqual([
+      'B',
+      'mow.2',
+      'mow.3',
+      'A',
+      'C',
+      'mow.1',
+    ]);
+  });
+
+  it('puts an all-clear after the warnings in force of its level', () => {
+    const warnings = bannerWarnings([ninaAt('severe', 'mow.1', { type: 'Cancel' }), ninaAt('severe', 'mow.2')], [dwdAt('severe')]);
+
+    expect(shown(warnings)).toEqual(['nina:severe', 'dwd:severe', 'nina:severe:clear']);
+  });
+
+  it('shows a weather warning that civil protection also carries only once, as the weather warning', () => {
+    const copy = ninaAt('severe', 'dwd.2.49.0.0.276.0.DWD.PVW.1', { source: 'dwd', headline: 'Amtliche UNWETTERWARNUNG vor ORKANBÖEN' });
+    const other = ninaAt('severe', 'dwd.2.49.0.0.276.0.DWD.PVW.2', { source: 'dwd', headline: 'Amtliche UNWETTERWARNUNG vor GLATTEIS' });
+
+    const warnings = bannerWarnings([copy, other], [dwdAt('severe', 'Amtliche UNWETTERWARNUNG vor ORKANBÖEN')]);
+
+    expect(warnings.map((w) => `${w.source}:${w.headline}`)).toEqual([
+      'nina:Amtliche UNWETTERWARNUNG vor GLATTEIS',
+      'dwd:Amtliche UNWETTERWARNUNG vor ORKANBÖEN',
+    ]);
+  });
+
+  it('is empty without warnings', () => {
+    expect(bannerWarnings([], [])).toEqual([]);
   });
 });
 
