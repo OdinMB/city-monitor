@@ -5,7 +5,7 @@ import { api, type NewsDigest, type ApiResponse } from '../lib/api.js';
 export function useNewsDigest(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<NewsDigest>>({
     queryKey: ['news', 'digest', cityId],
-    queryFn: () => api.getNewsDigest(cityId),
+    queryFn: ({ signal }) => api.getNewsDigest(cityId, signal),
     enabled,
     refetchInterval: 5 * 60 * 1000,
     refetchIntervalInBackground: false,

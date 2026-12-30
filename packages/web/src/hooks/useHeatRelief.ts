@@ -9,7 +9,7 @@ import { api, type ApiResponse, type HeatReliefData } from '../lib/api.js';
 export function useHeatRelief(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<HeatReliefData | null>>({
     queryKey: ['heat-relief', cityId],
-    queryFn: () => api.getHeatRelief(cityId),
+    queryFn: ({ signal }) => api.getHeatRelief(cityId, signal),
     enabled,
     staleTime: 6 * 60 * 60 * 1000,
     refetchInterval: false,

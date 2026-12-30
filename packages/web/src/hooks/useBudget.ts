@@ -4,7 +4,7 @@ import { api, type BudgetSummary, type ApiResponse } from '../lib/api.js';
 export function useBudget(cityId: string) {
   const query = useQuery<ApiResponse<BudgetSummary | null>>({
     queryKey: ['budget', cityId],
-    queryFn: () => api.getBudget(cityId),
+    queryFn: ({ signal }) => api.getBudget(cityId, signal),
     refetchInterval: 60 * 60 * 1000, // 1 hour — data changes very rarely
     refetchIntervalInBackground: false,
     staleTime: 30 * 60 * 1000,

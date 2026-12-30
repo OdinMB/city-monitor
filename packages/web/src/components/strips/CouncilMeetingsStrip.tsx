@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useCouncilMeetings } from '../../hooks/useCouncilMeetings.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { safeUrl } from '../../lib/safe-url.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
@@ -113,7 +114,9 @@ function MeetingRow({ meeting, t, locale, cityId }: { meeting: CouncilMeeting; t
 
 export function CouncilMeetingsStrip() {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useCouncilMeetings(cityId);
+  const query = useCouncilMeetings(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const [filter, setFilter] = useState<MeetingFilter>(PARLIAMENT_KEY);
@@ -134,7 +137,7 @@ export function CouncilMeetingsStrip() {
   }, [allMeetings, filter]);
 
   if (isLoading) return <Skeleton lines={3} />;
-  if (isError) return <StripErrorFallback domain={t('panel.councilMeetings.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.councilMeetings.title')} onRetry={refetch} />;
   if (!allMeetings.length) return <p className="text-sm text-muted py-2 text-center">{t('panel.councilMeetings.empty')}</p>;
 
   const dayGroups = groupByDay(filtered);
@@ -178,7 +181,7 @@ export function CouncilMeetingsStrip() {
         )}
       </div>
 
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }

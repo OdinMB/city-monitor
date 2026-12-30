@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useNewsSummary } from '../../hooks/useNewsSummary.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatRelativeTimeI18n } from '../../lib/format-time.js';
 import { briefingLanguage } from '../../lib/briefing-language.js';
@@ -39,10 +40,12 @@ export function BriefingStrip() {
   // English); in any other interface language it comes in the city's first.
   const lang = briefingLanguage(languages, i18n.language);
   const otherLanguage = lang !== i18n.language.split('-')[0];
-  const { data: summary, fetchedAt, isLoading: summaryLoading, isError: summaryError, refetch: summaryRefetch } = useNewsSummary(cityId, lang);
+  const query = useNewsSummary(cityId, lang);
+  const { data: summary, fetchedAt, isLoading: summaryLoading, refetch: summaryRefetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
-  if (summaryError) return <StripErrorFallback domain={t('panel.news.briefing')} onRetry={summaryRefetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.news.briefing')} onRetry={summaryRefetch} />;
 
   return (
     <>
@@ -56,7 +59,7 @@ export function BriefingStrip() {
             </p>
           )}
           <BriefingContent text={summary.briefing} lang={otherLanguage ? lang : undefined} />
-          <TileFooter stale={isStale}>
+          <TileFooter stale={isStale} refreshFailed={refreshFailed}>
             {summary.generatedAt && t('panel.news.generatedAgo', { time: formatRelativeTimeI18n(summary.generatedAt, t) })}
             {summary.generatedAt && agoText && ' · '}
             {agoText && t('stale.updated', { time: agoText })}

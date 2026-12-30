@@ -6,6 +6,7 @@ import { usePolitical } from '../../hooks/usePolitical.js';
 import { usePoliticalVotes } from '../../hooks/usePoliticalVotes.js';
 import { PoliticalVotes } from './PoliticalVotes.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { useTabKeys } from '../../hooks/useTabKeys.js';
 import { getPartyColor } from '../../lib/party-colors.js';
@@ -287,7 +288,9 @@ export function PoliticalStrip({ expanded, onExpand }: { expanded: boolean; onEx
   const political = usePolitical(cityId, current.level ?? 'state', !isElection);
   const election = useElectionResults(cityId, isElection);
   const { data } = political;
-  const { isLoading, isError, refetch } = isElection ? election : political;
+  const active = isElection ? election : political;
+  const { isLoading, refetch } = active;
+  const { loadFailed, refreshFailed } = fetchFailure(active);
   const electionResults = election.data?.data ?? null;
   // A final election result has no staleness to show
   const fetchedAt = isElection ? null : political.fetchedAt;
@@ -302,7 +305,7 @@ export function PoliticalStrip({ expanded, onExpand }: { expanded: boolean; onEx
   const { setTabRef, onKeyDown } = useTabKeys(views.length, viewIdx, selectViewByIdx);
 
   if (isLoading) return <Skeleton lines={2} />;
-  if (isError) return <StripErrorFallback domain={t('sidebar.layers.political')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('sidebar.layers.political')} onRetry={refetch} />;
 
   const totalReps = data ? data.reduce((sum, d) => sum + d.representatives.length, 0) : 0;
 
@@ -363,7 +366,7 @@ export function PoliticalStrip({ expanded, onExpand }: { expanded: boolean; onEx
         )}
         <PoliticalVotes votes={parliamentVotes} expanded={expanded} onExpand={onExpand} />
       </div>
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </div>
   );
 }

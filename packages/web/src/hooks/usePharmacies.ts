@@ -5,7 +5,7 @@ import { api, type EmergencyPharmacy, type ApiResponse } from '../lib/api.js';
 export function usePharmacies(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<EmergencyPharmacy[]>>({
     queryKey: ['pharmacies', cityId],
-    queryFn: () => api.getPharmacies(cityId),
+    queryFn: ({ signal }) => api.getPharmacies(cityId, signal),
     enabled,
     refetchInterval: 6 * 60 * 60 * 1000,
     refetchIntervalInBackground: false,

@@ -6,7 +6,7 @@ import { FEED_TIMINGS } from '../lib/freshness.js';
 export function useLiftOutages(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<LiftOutageData | null>>({
     queryKey: ['lift-outages', cityId],
-    queryFn: () => api.getLiftOutages(cityId),
+    queryFn: ({ signal }) => api.getLiftOutages(cityId, signal),
     enabled,
     refetchInterval: FEED_TIMINGS.liftOutages.refetch,
     refetchIntervalInBackground: false,

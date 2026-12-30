@@ -632,7 +632,8 @@
   },
   "stale": {
     "updated": "Updated {{time}}",
-    "outdated": "outdated"
+    "outdated": "outdated",
+    "refreshFailed": "couldn't refresh"
   },
   "time": {
     "justNow": "just now",

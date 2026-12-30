@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useWaterLevels } from '../../hooks/useWaterLevels.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatDecimal, withUnit } from '../../lib/format-value.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
@@ -72,14 +73,16 @@ const FRESH_MAX_AGE = staleAfter('waterLevels');
 
 export function WaterLevelStrip() {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useWaterLevels(cityId);
+  const query = useWaterLevels(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
   if (isLoading) {
     return <Skeleton lines={3} />;
   }
-  if (isError) return <StripErrorFallback domain={t('panel.waterLevels.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.waterLevels.title')} onRetry={refetch} />;
 
   if (!data || data.stations.length === 0) {
     return <p className="text-sm text-muted py-2 text-center">{t('panel.waterLevels.empty')}</p>;
@@ -92,7 +95,7 @@ export function WaterLevelStrip() {
           <StationRow key={station.uuid} station={station} t={t} />
         ))}
       </div>
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }

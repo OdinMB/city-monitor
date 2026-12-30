@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useLiftOutages } from '../../hooks/useLiftOutages.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatClockTime } from '../../lib/format-time.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
@@ -47,7 +48,9 @@ function LiftRow({ outage, markDb }: { outage: LiftOutage; markDb: boolean }) {
  */
 export function LiftOutagesStrip({ expanded = false }: { expanded?: boolean }) {
   const { id: cityId, timezone } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useLiftOutages(cityId);
+  const query = useLiftOutages(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
@@ -67,7 +70,7 @@ export function LiftOutagesStrip({ expanded = false }: { expanded?: boolean }) {
   }, [data]);
 
   if (isLoading) return <Skeleton lines={3} />;
-  if (isError) return <StripErrorFallback domain={t('panel.liftOutages.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.liftOutages.title')} onRetry={refetch} />;
   if (!data) return <p className="text-sm text-muted py-2 text-center">{t('panel.liftOutages.empty')}</p>;
 
   const shownLifts = expanded ? lifts : lifts.slice(0, COLLAPSED_LIFTS);
@@ -117,7 +120,7 @@ export function LiftOutagesStrip({ expanded = false }: { expanded?: boolean }) {
           </>
         )}
       </div>
-      <TileFooter stale={isStale}>
+      <TileFooter stale={isStale} refreshFailed={refreshFailed}>
         <span>
           {updated && <>{t('panel.liftOutages.asOf')} <Ltr>{updated}</Ltr></>}
           {updated && agoText && ' · '}

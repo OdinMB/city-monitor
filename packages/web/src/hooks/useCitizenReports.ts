@@ -9,7 +9,7 @@ import { api, type ApiResponse, type CitizenReportData } from '../lib/api.js';
 export function useCitizenReports(cityId: string, enabled = true) {
   return useQuery<ApiResponse<CitizenReportData | null>>({
     queryKey: ['citizen-reports', cityId],
-    queryFn: () => api.getCitizenReports(cityId),
+    queryFn: ({ signal }) => api.getCitizenReports(cityId, signal),
     enabled,
     staleTime: 5 * 60 * 1000,         // 5 min
     refetchInterval: 15 * 60 * 1000,  // 15 min, as the job

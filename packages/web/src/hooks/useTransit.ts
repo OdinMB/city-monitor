@@ -5,7 +5,7 @@ import { api, type TransitAlert, type ApiResponse } from '../lib/api.js';
 export function useTransit(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<TransitAlert[]>>({
     queryKey: ['transit', cityId],
-    queryFn: () => api.getTransit(cityId),
+    queryFn: ({ signal }) => api.getTransit(cityId, signal),
     enabled,
     refetchInterval: 5 * 60 * 1000,
     refetchIntervalInBackground: false,

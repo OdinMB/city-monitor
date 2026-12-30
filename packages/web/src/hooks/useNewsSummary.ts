@@ -6,7 +6,7 @@ export type { NewsSummaryData };
 export function useNewsSummary(cityId: string, lang?: string) {
   const query = useQuery<ApiResponse<NewsSummaryData>>({
     queryKey: ['news', 'summary', cityId, lang],
-    queryFn: () => api.getNewsSummary(cityId, lang),
+    queryFn: ({ signal }) => api.getNewsSummary(cityId, lang, signal),
     refetchInterval: 60 * 60 * 1000,
     refetchIntervalInBackground: false,
     staleTime: 30 * 60 * 1000,

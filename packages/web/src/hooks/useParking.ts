@@ -8,7 +8,7 @@ import { api, type ApiResponse, type ParkingData } from '../lib/api.js';
 export function useParking(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<ParkingData | null>>({
     queryKey: ['parking', cityId],
-    queryFn: () => api.getParking(cityId),
+    queryFn: ({ signal }) => api.getParking(cityId, signal),
     enabled,
     staleTime: 2 * 60 * 1000,
     refetchInterval: 5 * 60 * 1000,

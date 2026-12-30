@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useElectricity } from '../../hooks/useElectricity.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatClockTime } from '../../lib/format-time.js';
 import { formatDecimal, formatPercent, withUnit } from '../../lib/format-value.js';
@@ -152,14 +153,16 @@ function SignalTimeline({ grid, now, label, lang, timeZone }: { grid: GridPoint[
  */
 export function ElectricityStrip({ expanded = false }: { expanded?: boolean }) {
   const { id: cityId, timezone } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useElectricity(cityId);
+  const query = useElectricity(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const lang = i18n.language;
   const now = useNow();
 
   if (isLoading) return <Skeleton lines={3} />;
-  if (isError) return <StripErrorFallback domain={t('panel.electricity.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.electricity.title')} onRetry={refetch} />;
   if (!data || (!data.mix && data.grid.length === 0)) {
     return <p className="text-sm text-muted py-2 text-center">{t('panel.electricity.empty')}</p>;
   }
@@ -252,7 +255,7 @@ export function ElectricityStrip({ expanded = false }: { expanded?: boolean }) {
           </div>
         )}
       </div>
-      <TileFooter stale={isStale}>
+      <TileFooter stale={isStale} refreshFailed={refreshFailed}>
         <span>
           <a href={SMARD_URL} target="_blank" rel="noopener noreferrer" className="hover:underline">{SMARD_CREDIT}</a>
           {' · '}

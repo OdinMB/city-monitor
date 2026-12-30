@@ -6,7 +6,7 @@ import { FEED_TIMINGS } from '../lib/freshness.js';
 export function useElectricity(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<ElectricityData | null>>({
     queryKey: ['electricity', cityId],
-    queryFn: () => api.getElectricity(cityId),
+    queryFn: ({ signal }) => api.getElectricity(cityId, signal),
     enabled,
     refetchInterval: FEED_TIMINGS.electricity.refetch,
     refetchIntervalInBackground: false,

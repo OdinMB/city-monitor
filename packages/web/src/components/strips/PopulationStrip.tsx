@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { usePopulationSummary } from '../../hooks/usePopulationSummary.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatCount, formatPercent, formatSignedCount, formatSignedPercent, withUnit } from '../../lib/format-value.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
@@ -72,7 +73,9 @@ const FRESH_MAX_AGE = staleAfter('population');
 
 export function PopulationStrip() {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = usePopulationSummary(cityId);
+  const query = usePopulationSummary(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
@@ -100,7 +103,7 @@ export function PopulationStrip() {
   }, [data, t]);
 
   if (isLoading) return <Skeleton lines={2} />;
-  if (isError) return <StripErrorFallback domain={t('panel.population.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.population.title')} onRetry={refetch} />;
   if (!data) return <p className="text-sm text-muted py-2 text-center">{t('panel.population.empty')}</p>;
 
   const changeColor = data.changeAbsolute >= 0
@@ -153,7 +156,7 @@ export function PopulationStrip() {
       </div>
 
       {/* Source footnote */}
-      <TileFooter stale={isStale}>{data.snapshotDate}{agoText && (' · ' + t('stale.updated', { time: agoText }))}</TileFooter>
+      <TileFooter stale={isStale} refreshFailed={refreshFailed}>{data.snapshotDate}{agoText && (' · ' + t('stale.updated', { time: agoText }))}</TileFooter>
     </div>
   );
 }

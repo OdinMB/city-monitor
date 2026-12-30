@@ -5,7 +5,7 @@ import { api, type BathingSpot, type ApiResponse } from '../lib/api.js';
 export function useBathing(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<BathingSpot[]>>({
     queryKey: ['bathing', cityId],
-    queryFn: () => api.getBathing(cityId),
+    queryFn: ({ signal }) => api.getBathing(cityId, signal),
     enabled,
     refetchInterval: 24 * 60 * 60 * 1000,
     refetchIntervalInBackground: false,

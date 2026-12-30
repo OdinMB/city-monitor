@@ -634,7 +634,8 @@
   },
   "stale": {
     "updated": "Aktualisiert {{time}}",
-    "outdated": "veraltet"
+    "outdated": "veraltet",
+    "refreshFailed": "Aktualisierung fehlgeschlagen"
   },
   "time": {
     "justNow": "gerade eben",

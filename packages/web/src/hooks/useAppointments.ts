@@ -4,7 +4,7 @@ import { api, type BuergeramtData, type ApiResponse } from '../lib/api.js';
 export function useAppointments(cityId: string) {
   const query = useQuery<ApiResponse<BuergeramtData>>({
     queryKey: ['appointments', cityId],
-    queryFn: () => api.getAppointments(cityId),
+    queryFn: ({ signal }) => api.getAppointments(cityId, signal),
     refetchInterval: 30 * 60 * 1000,
     refetchIntervalInBackground: false,
     staleTime: 15 * 60 * 1000,

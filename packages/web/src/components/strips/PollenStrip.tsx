@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { usePollen } from '../../hooks/usePollen.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
 import { Skeleton } from '../layout/Skeleton.js';
@@ -44,12 +45,14 @@ const FRESH_MAX_AGE = staleAfter('pollen');
 
 export function PollenStrip({ expanded }: { expanded: boolean }) {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = usePollen(cityId);
+  const query = usePollen(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
   if (isLoading) return <Skeleton lines={2} />;
-  if (isError) return <StripErrorFallback domain={t('panel.pollen.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.pollen.title')} onRetry={refetch} />;
   if (!data) return <p className="text-sm text-muted py-2 text-center">{t('panel.pollen.empty')}</p>;
 
   const offSeason = isOffSeason(data.pollen);
@@ -61,7 +64,7 @@ export function PollenStrip({ expanded }: { expanded: boolean }) {
           <p className="text-sm text-muted">{t('panel.pollen.offSeason')}</p>
         </div>
         {agoText && (
-          <TileFooter stale={isStale}>
+          <TileFooter stale={isStale} refreshFailed={refreshFailed}>
             {t('stale.updated', { time: agoText })}
           </TileFooter>
         )}
@@ -79,7 +82,7 @@ export function PollenStrip({ expanded }: { expanded: boolean }) {
           <div className="flex-1 flex items-center justify-center">
             <p className="text-sm text-success font-medium">{t('panel.pollen.noActive')}</p>
           </div>
-          {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+          {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
         </>
       );
     }
@@ -100,7 +103,7 @@ export function PollenStrip({ expanded }: { expanded: boolean }) {
             ))}
           </div>
         </div>
-        {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+        {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
       </>
     );
   }
@@ -139,7 +142,7 @@ export function PollenStrip({ expanded }: { expanded: boolean }) {
           </tbody>
         </table>
       </div>
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }

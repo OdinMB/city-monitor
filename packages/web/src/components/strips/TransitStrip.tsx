@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useTransit } from '../../hooks/useTransit.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatClockTime } from '../../lib/format-time.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
@@ -165,7 +166,9 @@ const CITY_SOURCE: Readonly<Record<string, {
 
 export function TransitStrip({ expanded = false, onExpand }: { expanded?: boolean; onExpand?: () => void }) {
   const { id: cityId, timezone } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useTransit(cityId);
+  const query = useTransit(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const source = CITY_SOURCE[cityId];
@@ -177,7 +180,7 @@ export function TransitStrip({ expanded = false, onExpand }: { expanded?: boolea
   const visible = sorted.slice(0, limit);
   const hiddenCount = sorted.length - visible.length;
 
-  if (isError) return <StripErrorFallback domain={t('panel.transit.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.transit.title')} onRetry={refetch} />;
 
   if (isLoading) return <Skeleton lines={4} />;
 
@@ -208,7 +211,7 @@ export function TransitStrip({ expanded = false, onExpand }: { expanded?: boolea
         </div>
       )}
       {agoText && (
-        <TileFooter stale={isStale}>
+        <TileFooter stale={isStale} refreshFailed={refreshFailed}>
           <span className="text-center">
             {source && (
               <>

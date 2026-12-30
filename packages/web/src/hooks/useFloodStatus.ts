@@ -9,7 +9,7 @@ import { api, type FloodStatus, type ApiResponse } from '../lib/api.js';
 export function useFloodStatus(cityId: string) {
   const query = useQuery<ApiResponse<FloodStatus | null>>({
     queryKey: ['flood-status', cityId],
-    queryFn: () => api.getFloodStatus(cityId),
+    queryFn: ({ signal }) => api.getFloodStatus(cityId, signal),
     refetchInterval: 3 * 60 * 1000,
     refetchIntervalInBackground: false,
     staleTime: 2 * 60 * 1000,

@@ -9,7 +9,7 @@ import { api, type PoliticalVote, type ApiResponse } from '../lib/api.js';
 export function usePoliticalVotes(cityId: string, enabled = true) {
   const query = useQuery<ApiResponse<PoliticalVote[]>>({
     queryKey: ['political-votes', cityId],
-    queryFn: () => api.getPoliticalVotes(cityId),
+    queryFn: ({ signal }) => api.getPoliticalVotes(cityId, signal),
     enabled,
     staleTime: 24 * 60 * 60 * 1000,
     gcTime: 7 * 24 * 60 * 60 * 1000,

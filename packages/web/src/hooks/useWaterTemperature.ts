@@ -9,7 +9,7 @@ import { api, type ApiResponse, type WaterTemperatureData } from '../lib/api.js'
 export function useWaterTemperature(cityId: string, enabled: boolean) {
   return useQuery<ApiResponse<WaterTemperatureData | null>>({
     queryKey: ['water-temperature', cityId],
-    queryFn: () => api.getWaterTemperature(cityId),
+    queryFn: ({ signal }) => api.getWaterTemperature(cityId, signal),
     enabled,
     staleTime: 5 * 60 * 1000,
     refetchInterval: 15 * 60 * 1000,

@@ -5,6 +5,7 @@ import { useAirQuality } from '../../hooks/useAirQuality.js';
 import { useAirQualityGrid } from '../../hooks/useAirQualityGrid.js';
 import { useAirQualityStations } from '../../hooks/useAirQualityStations.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatClockTime } from '../../lib/format-time.js';
 import type { AirQualityStation } from '../../lib/api.js';
@@ -161,7 +162,9 @@ function byIndexThenName(a: AirQualityStation, b: AirQualityStation): number {
 
 export function AirQualityStrip({ expanded }: { expanded: boolean }) {
   const { id: cityId, name: cityName, timezone, features } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useAirQuality(cityId);
+  const query = useAirQuality(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { data: gridData } = useAirQualityGrid(cityId);
   const { data: ubaData } = useAirQualityStations(cityId, features?.includes('airQualityStations') ?? false);
   const { t, i18n } = useTranslation();
@@ -183,7 +186,7 @@ export function AirQualityStrip({ expanded }: { expanded: boolean }) {
   if (isLoading) {
     return <Skeleton lines={2} />;
   }
-  if (isError) return <StripErrorFallback domain={t('panel.airQuality.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.airQuality.title')} onRetry={refetch} />;
 
   if (!data) return null;
 
@@ -282,7 +285,7 @@ export function AirQualityStrip({ expanded }: { expanded: boolean }) {
           )}
         </>
       )}
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }

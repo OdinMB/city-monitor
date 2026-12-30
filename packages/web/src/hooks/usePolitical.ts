@@ -5,7 +5,7 @@ import { api, type PoliticalDistrict, type PoliticalLevel, type ApiResponse } fr
 export function usePolitical(cityId: string, level: PoliticalLevel, enabled = true) {
   const query = useQuery<ApiResponse<PoliticalDistrict[]>>({
     queryKey: ['political', cityId, level],
-    queryFn: () => api.getPolitical(cityId, level),
+    queryFn: ({ signal }) => api.getPolitical(cityId, level, signal),
     enabled,
     staleTime: 24 * 60 * 60 * 1000,
     gcTime: 7 * 24 * 60 * 60 * 1000,

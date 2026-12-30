@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useFeuerwehr } from '../../hooks/useFeuerwehr.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatDelta, formatTime } from '../../lib/format-stats.js';
 import { formatCount } from '../../lib/format-value.js';
@@ -50,12 +51,14 @@ const FRESH_MAX_AGE = staleAfter('feuerwehr');
 
 export function FeuerwehrStrip({ expanded }: { expanded: boolean }) {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useFeuerwehr(cityId);
+  const query = useFeuerwehr(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
 
   if (isLoading) return <Skeleton lines={2} />;
-  if (isError) return <StripErrorFallback domain={t('panel.feuerwehr.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.feuerwehr.title')} onRetry={refetch} />;
   if (!data) return <p className="text-sm text-muted py-2 text-center">{t('panel.feuerwehr.empty')}</p>;
 
   const { current, partial, previous } = data;
@@ -107,7 +110,7 @@ export function FeuerwehrStrip({ expanded }: { expanded: boolean }) {
             {current.reportMonth}
           </div>
         </div>
-        {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+        {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
       </>
     );
   }
@@ -160,7 +163,7 @@ export function FeuerwehrStrip({ expanded }: { expanded: boolean }) {
           </div>
         ))}
       </div>
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }

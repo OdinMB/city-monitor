@@ -1,16 +1,9 @@
 import { resolveApiBase } from './api-base.js';
+import { fetchJson } from './fetch-json.js';
 import { previewHeaders } from './preview-token.js';
 
 /** Every API request starts here: '/api', or VITE_API_BASE in a production build (lib/api-base.ts). */
 export const API_BASE = resolveApiBase(import.meta.env.VITE_API_BASE);
-
-async function fetchJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
-  const response = await fetch(url, { cache: 'no-store', headers });
-  if (!response.ok) {
-    throw new Error(`API error: ${response.status} ${response.statusText}`);
-  }
-  return response.json() as Promise<T>;
-}
 
 // Re-export all shared types for backward compatibility
 export type {
@@ -67,58 +60,59 @@ import type { HospitalData } from '@city-monitor/shared';
 /** The levels `GET /api/:city/political/:level` serves (packages/server/src/routes/political.ts). */
 export type PoliticalLevel = 'bundestag' | 'state' | 'bezirke' | 'mayor' | 'state-bezirke';
 
+// Every getter takes React Query's `signal` last, so a cancelled query aborts its request
 export const api = {
   // The two requests that return events carry the HHT preview token, if the tab has one
-  getBootstrap: (city: string) => fetchJson<BootstrapData>(`${API_BASE}/${city}/bootstrap`, previewHeaders()),
-  getNewsDigest: (city: string) => fetchJson<ApiResponse<NewsDigest>>(`${API_BASE}/${city}/news/digest`),
-  getNewsSummary: (city: string, lang?: string) => fetchJson<ApiResponse<NewsSummaryData>>(`${API_BASE}/${city}/news/summary${lang ? `?lang=${lang}` : ''}`),
-  getWeather: (city: string) => fetchJson<ApiResponse<WeatherData>>(`${API_BASE}/${city}/weather`),
-  getTransit: (city: string) => fetchJson<ApiResponse<TransitAlert[]>>(`${API_BASE}/${city}/transit`),
-  getEvents: (city: string) => fetchJson<ApiResponse<CityEvent[]>>(`${API_BASE}/${city}/events`, previewHeaders()),
-  getSafety: (city: string) => fetchJson<ApiResponse<SafetyReport[]>>(`${API_BASE}/${city}/safety`),
-  getNina: (city: string) => fetchJson<ApiResponse<NinaWarning[]>>(`${API_BASE}/${city}/nina`),
-  getAirQuality: (city: string) => fetchJson<ApiResponse<AirQuality | null>>(`${API_BASE}/${city}/air-quality`),
-  getAirQualityGrid: (city: string) => fetchJson<ApiResponse<AirQualityGridPoint[]>>(`${API_BASE}/${city}/air-quality/grid`),
-  getAirQualityStations: (city: string) => fetchJson<ApiResponse<AirQualityStation[] | null>>(`${API_BASE}/${city}/air-quality/stations`),
-  getPharmacies: (city: string) => fetchJson<ApiResponse<EmergencyPharmacy[]>>(`${API_BASE}/${city}/pharmacies`),
-  getTraffic: (city: string) => fetchJson<ApiResponse<TrafficIncident[]>>(`${API_BASE}/${city}/traffic`),
-  getConstruction: (city: string) => fetchJson<ApiResponse<ConstructionSite[]>>(`${API_BASE}/${city}/construction`),
-  getAeds: (city: string) => fetchJson<ApiResponse<AedLocation[]>>(`${API_BASE}/${city}/aeds`),
-  getBathing: (city: string) => fetchJson<ApiResponse<BathingSpot[]>>(`${API_BASE}/${city}/bathing`),
-  getWaterLevels: (city: string) => fetchJson<ApiResponse<WaterLevelData>>(`${API_BASE}/${city}/water-levels`),
-  getFloodStatus: (city: string) => fetchJson<ApiResponse<FloodStatus | null>>(`${API_BASE}/${city}/flood-status`),
-  getParking: (city: string) => fetchJson<ApiResponse<ParkingData | null>>(`${API_BASE}/${city}/parking`),
-  getWaterTemperature: (city: string) => fetchJson<ApiResponse<WaterTemperatureData | null>>(`${API_BASE}/${city}/water-temperature`),
-  getLiftOutages: (city: string) => fetchJson<ApiResponse<LiftOutageData | null>>(`${API_BASE}/${city}/lift-outages`),
-  getBikeSharing: (city: string) => fetchJson<ApiResponse<BikeSharingData | null>>(`${API_BASE}/${city}/bike-sharing`),
-  getElectricity: (city: string) => fetchJson<ApiResponse<ElectricityData | null>>(`${API_BASE}/${city}/electricity`),
-  getSoilMoisture: (city: string) => fetchJson<ApiResponse<SoilMoistureData | null>>(`${API_BASE}/${city}/soil-moisture`),
-  getCitizenReports: (city: string) => fetchJson<ApiResponse<CitizenReportData | null>>(`${API_BASE}/${city}/citizen-reports`),
-  getTrafficAccidents: (city: string) => fetchJson<ApiResponse<TrafficAccidentData | null>>(`${API_BASE}/${city}/traffic-accidents`),
-  getCrimeAtlas: (city: string) => fetchJson<ApiResponse<CrimeAtlasData | null>>(`${API_BASE}/${city}/crime-atlas`),
-  getTrafficCounts: (city: string) => fetchJson<ApiResponse<TrafficCountData | null>>(`${API_BASE}/${city}/traffic-counts`),
-  getEvCharging: (city: string) => fetchJson<ApiResponse<EvChargingData | null>>(`${API_BASE}/${city}/ev-charging`),
-  getHeatRelief: (city: string) => fetchJson<ApiResponse<HeatReliefData | null>>(`${API_BASE}/${city}/heat-relief`),
-  getTelraamCounts: (city: string) => fetchJson<ApiResponse<TelraamCountsData | null>>(`${API_BASE}/${city}/telraam-counts`),
-  getElectionResults: (city: string) => fetchJson<ApiResponse<ElectionResults | null>>(`${API_BASE}/${city}/election-results`),
-  getElectionGeojson: (city: string) => fetchJson<ApiResponse<GeoJSON.FeatureCollection | null>>(`${API_BASE}/${city}/election-results/geojson`),
-  getHospitals: (city: string) => fetchJson<ApiResponse<HospitalData | null>>(`${API_BASE}/${city}/hospitals`),
-  getPolitical: (city: string, level: PoliticalLevel) => fetchJson<ApiResponse<PoliticalDistrict[]>>(`${API_BASE}/${city}/political/${level}`),
-  getPoliticalVotes: (city: string) => fetchJson<ApiResponse<PoliticalVote[]>>(`${API_BASE}/${city}/political-votes`),
-  getBudget: (city: string) => fetchJson<ApiResponse<BudgetSummary | null>>(`${API_BASE}/${city}/budget`),
-  getAppointments: (city: string) => fetchJson<ApiResponse<BuergeramtData>>(`${API_BASE}/${city}/appointments`),
-  getSocialAtlas: (city: string) => fetchJson<ApiResponse<GeoJSON.FeatureCollection | null>>(`${API_BASE}/${city}/social-atlas`),
-  getLaborMarket: (city: string) => fetchJson<ApiResponse<LaborMarketSummary | null>>(`${API_BASE}/${city}/labor-market`),
-  getWastewater: (city: string) => fetchJson<ApiResponse<WastewaterSummary | null>>(`${API_BASE}/${city}/wastewater`),
-  getRespiratoryCases: (city: string) => fetchJson<ApiResponse<RespiratoryCases | null>>(`${API_BASE}/${city}/respiratory-cases`),
-  getPopulation: (city: string) => fetchJson<ApiResponse<GeoJSON.FeatureCollection | null>>(`${API_BASE}/${city}/population`),
-  getPopulationSummary: (city: string) => fetchJson<ApiResponse<PopulationSummary | null>>(`${API_BASE}/${city}/population/summary`),
-  getFeuerwehr: (city: string) => fetchJson<ApiResponse<FeuerwehrSummary | null>>(`${API_BASE}/${city}/feuerwehr`),
-  getPollen: (city: string) => fetchJson<ApiResponse<PollenForecast | null>>(`${API_BASE}/${city}/pollen`),
-  getNoiseSensors: (city: string) => fetchJson<ApiResponse<NoiseSensor[] | null>>(`${API_BASE}/${city}/noise-sensors`),
-  getCouncilMeetings: (city: string) => fetchJson<ApiResponse<CouncilMeeting[] | null>>(`${API_BASE}/${city}/council-meetings`),
+  getBootstrap: (city: string, signal?: AbortSignal) => fetchJson<BootstrapData>(`${API_BASE}/${city}/bootstrap`, { headers: previewHeaders(), signal }),
+  getNewsDigest: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<NewsDigest>>(`${API_BASE}/${city}/news/digest`, { signal }),
+  getNewsSummary: (city: string, lang?: string, signal?: AbortSignal) => fetchJson<ApiResponse<NewsSummaryData>>(`${API_BASE}/${city}/news/summary${lang ? `?lang=${lang}` : ''}`, { signal }),
+  getWeather: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<WeatherData>>(`${API_BASE}/${city}/weather`, { signal }),
+  getTransit: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<TransitAlert[]>>(`${API_BASE}/${city}/transit`, { signal }),
+  getEvents: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<CityEvent[]>>(`${API_BASE}/${city}/events`, { headers: previewHeaders(), signal }),
+  getSafety: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<SafetyReport[]>>(`${API_BASE}/${city}/safety`, { signal }),
+  getNina: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<NinaWarning[]>>(`${API_BASE}/${city}/nina`, { signal }),
+  getAirQuality: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<AirQuality | null>>(`${API_BASE}/${city}/air-quality`, { signal }),
+  getAirQualityGrid: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<AirQualityGridPoint[]>>(`${API_BASE}/${city}/air-quality/grid`, { signal }),
+  getAirQualityStations: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<AirQualityStation[] | null>>(`${API_BASE}/${city}/air-quality/stations`, { signal }),
+  getPharmacies: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<EmergencyPharmacy[]>>(`${API_BASE}/${city}/pharmacies`, { signal }),
+  getTraffic: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<TrafficIncident[]>>(`${API_BASE}/${city}/traffic`, { signal }),
+  getConstruction: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<ConstructionSite[]>>(`${API_BASE}/${city}/construction`, { signal }),
+  getAeds: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<AedLocation[]>>(`${API_BASE}/${city}/aeds`, { signal }),
+  getBathing: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<BathingSpot[]>>(`${API_BASE}/${city}/bathing`, { signal }),
+  getWaterLevels: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<WaterLevelData>>(`${API_BASE}/${city}/water-levels`, { signal }),
+  getFloodStatus: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<FloodStatus | null>>(`${API_BASE}/${city}/flood-status`, { signal }),
+  getParking: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<ParkingData | null>>(`${API_BASE}/${city}/parking`, { signal }),
+  getWaterTemperature: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<WaterTemperatureData | null>>(`${API_BASE}/${city}/water-temperature`, { signal }),
+  getLiftOutages: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<LiftOutageData | null>>(`${API_BASE}/${city}/lift-outages`, { signal }),
+  getBikeSharing: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<BikeSharingData | null>>(`${API_BASE}/${city}/bike-sharing`, { signal }),
+  getElectricity: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<ElectricityData | null>>(`${API_BASE}/${city}/electricity`, { signal }),
+  getSoilMoisture: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<SoilMoistureData | null>>(`${API_BASE}/${city}/soil-moisture`, { signal }),
+  getCitizenReports: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<CitizenReportData | null>>(`${API_BASE}/${city}/citizen-reports`, { signal }),
+  getTrafficAccidents: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<TrafficAccidentData | null>>(`${API_BASE}/${city}/traffic-accidents`, { signal }),
+  getCrimeAtlas: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<CrimeAtlasData | null>>(`${API_BASE}/${city}/crime-atlas`, { signal }),
+  getTrafficCounts: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<TrafficCountData | null>>(`${API_BASE}/${city}/traffic-counts`, { signal }),
+  getEvCharging: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<EvChargingData | null>>(`${API_BASE}/${city}/ev-charging`, { signal }),
+  getHeatRelief: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<HeatReliefData | null>>(`${API_BASE}/${city}/heat-relief`, { signal }),
+  getTelraamCounts: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<TelraamCountsData | null>>(`${API_BASE}/${city}/telraam-counts`, { signal }),
+  getElectionResults: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<ElectionResults | null>>(`${API_BASE}/${city}/election-results`, { signal }),
+  getElectionGeojson: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<GeoJSON.FeatureCollection | null>>(`${API_BASE}/${city}/election-results/geojson`, { signal }),
+  getHospitals: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<HospitalData | null>>(`${API_BASE}/${city}/hospitals`, { signal }),
+  getPolitical: (city: string, level: PoliticalLevel, signal?: AbortSignal) => fetchJson<ApiResponse<PoliticalDistrict[]>>(`${API_BASE}/${city}/political/${level}`, { signal }),
+  getPoliticalVotes: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<PoliticalVote[]>>(`${API_BASE}/${city}/political-votes`, { signal }),
+  getBudget: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<BudgetSummary | null>>(`${API_BASE}/${city}/budget`, { signal }),
+  getAppointments: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<BuergeramtData>>(`${API_BASE}/${city}/appointments`, { signal }),
+  getSocialAtlas: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<GeoJSON.FeatureCollection | null>>(`${API_BASE}/${city}/social-atlas`, { signal }),
+  getLaborMarket: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<LaborMarketSummary | null>>(`${API_BASE}/${city}/labor-market`, { signal }),
+  getWastewater: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<WastewaterSummary | null>>(`${API_BASE}/${city}/wastewater`, { signal }),
+  getRespiratoryCases: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<RespiratoryCases | null>>(`${API_BASE}/${city}/respiratory-cases`, { signal }),
+  getPopulation: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<GeoJSON.FeatureCollection | null>>(`${API_BASE}/${city}/population`, { signal }),
+  getPopulationSummary: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<PopulationSummary | null>>(`${API_BASE}/${city}/population/summary`, { signal }),
+  getFeuerwehr: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<FeuerwehrSummary | null>>(`${API_BASE}/${city}/feuerwehr`, { signal }),
+  getPollen: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<PollenForecast | null>>(`${API_BASE}/${city}/pollen`, { signal }),
+  getNoiseSensors: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<NoiseSensor[] | null>>(`${API_BASE}/${city}/noise-sensors`, { signal }),
+  getCouncilMeetings: (city: string, signal?: AbortSignal) => fetchJson<ApiResponse<CouncilMeeting[] | null>>(`${API_BASE}/${city}/council-meetings`, { signal }),
   // History endpoints — lazy-loaded for expanded tile views
-  getWeatherHistory: (city: string, range = '7d') => fetchJson<{ data: HistoryPoint[] }>(`${API_BASE}/${city}/weather/history?range=${range}`),
-  getWaterLevelHistory: (city: string, range = '7d') => fetchJson<{ data: HistoryPoint[] }>(`${API_BASE}/${city}/water-levels/history?range=${range}`),
-  getLaborMarketHistory: (city: string, range = '365d') => fetchJson<{ data: HistoryPoint[] }>(`${API_BASE}/${city}/labor-market/history?range=${range}`),
+  getWeatherHistory: (city: string, range = '7d', signal?: AbortSignal) => fetchJson<{ data: HistoryPoint[] }>(`${API_BASE}/${city}/weather/history?range=${range}`, { signal }),
+  getWaterLevelHistory: (city: string, range = '7d', signal?: AbortSignal) => fetchJson<{ data: HistoryPoint[] }>(`${API_BASE}/${city}/water-levels/history?range=${range}`, { signal }),
+  getLaborMarketHistory: (city: string, range = '365d', signal?: AbortSignal) => fetchJson<{ data: HistoryPoint[] }>(`${API_BASE}/${city}/labor-market/history?range=${range}`, { signal }),
 };

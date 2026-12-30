@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useSoilMoisture } from '../../hooks/useSoilMoisture.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatCount, formatPercent } from '../../lib/format-value.js';
 import { isolate } from '../../lib/bidi.js';
@@ -141,13 +142,15 @@ function WateringSection({ watering, lang }: { watering: TreeWateringSummary; la
  */
 export function SoilMoistureStrip({ expanded = false }: { expanded?: boolean }) {
   const { id: cityId, features } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useSoilMoisture(cityId);
+  const query = useSoilMoisture(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const lang = i18n.language;
 
   if (isLoading) return <Skeleton lines={3} />;
-  if (isError) return <StripErrorFallback domain={t('panel.soilMoisture.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.soilMoisture.title')} onRetry={refetch} />;
   const latest = data?.history.at(-1);
   if (!data || !latest) {
     return <p className="text-sm text-muted py-2 text-center">{t('panel.soilMoisture.empty')}</p>;
@@ -223,7 +226,7 @@ export function SoilMoistureStrip({ expanded = false }: { expanded?: boolean }) 
           </div>
         )}
       </div>
-      <TileFooter stale={isStale}>
+      <TileFooter stale={isStale} refreshFailed={refreshFailed}>
         <span>
           <a href={DWD_URL} target="_blank" rel="noopener noreferrer" className="hover:underline">{averaged ? DWD_NOTE_AVERAGED : DWD_NOTE}</a>
           {' · '}

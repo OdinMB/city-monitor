@@ -4,6 +4,7 @@ import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useNewsDigest } from '../../hooks/useNewsDigest.js';
 import { useTabKeys } from '../../hooks/useTabKeys.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
+import { fetchFailure } from '../../lib/fetch-failure.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { formatRelativeTimeI18n } from '../../lib/format-time.js';
 import { formatPercent } from '../../lib/format-value.js';
@@ -46,7 +47,9 @@ const FRESH_MAX_AGE = staleAfter('news');
 
 export function NewsStrip() {
   const { id: cityId } = useCityConfig();
-  const { data, fetchedAt, isLoading, isError, refetch } = useNewsDigest(cityId);
+  const query = useNewsDigest(cityId);
+  const { data, fetchedAt, isLoading, refetch } = query;
+  const { loadFailed, refreshFailed } = fetchFailure(query);
   const { t } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
   const [activeCategory, setActiveCategory] = useState<string>('all');
@@ -81,7 +84,7 @@ export function NewsStrip() {
   const { setTabRef, onKeyDown } = useTabKeys(availableCategories.length, activeIndex, selectByIndex);
 
   if (isLoading) return <Skeleton lines={6} />;
-  if (isError) return <StripErrorFallback domain={t('panel.news.title')} onRetry={refetch} />;
+  if (loadFailed) return <StripErrorFallback domain={t('panel.news.title')} onRetry={refetch} />;
 
   return (
     <>
@@ -127,7 +130,7 @@ export function NewsStrip() {
           </ul>
         )}
       </div>
-      {agoText && <TileFooter stale={isStale}>{t('stale.updated', { time: agoText })}</TileFooter>}
+      {agoText && <TileFooter stale={isStale} refreshFailed={refreshFailed}>{t('stale.updated', { time: agoText })}</TileFooter>}
     </>
   );
 }
