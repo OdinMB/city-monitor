@@ -11,11 +11,11 @@ _Last assessed: 2026-09-25 · by: agent run (ai-act-disclosure skill, improvemen
 
 | Item | Value | Evidence |
 |---|---|---|
-| Name on the system (F1) | "City Monitor" (citymonitor.app), run by the operator named in the imprint as a private individual | `packages/web/src/pages/ImprintPage.tsx`; `LICENSE`; `NOTICE` |
+| Name on the system (F1) | "City Monitor" (citymonitor.app), run by the operator named in the imprint as a private individual | `packages/web/src/pages/ImprintPage.tsx`; `packages/web/src/site-identity.ts`; `LICENSE`; `NOTICE` |
 | Our role | Provider of all four AI features, and deployer of the briefing, which the site publishes | [G ¶¶10–11, 15] |
 | Partner and written role split (F6) | No partner | — |
 | Audience; minors or vulnerable users (F2) | Public, no login, de/en/tr/ar. No age gate; minors not ruled out | `packages/web/src/i18n/index.ts`; `render.yaml` (`ACTIVE_CITIES=berlin,hamburg,koeln,muenchen`) |
-| Professional or personal (F3) | Free and donation-funded (Ko-fi), no ads. Treated as **professional** (conservative) until the owner answers §11 Q3 | `packages/web/src/lib/constants.ts`; `.github/FUNDING.yml` |
+| Professional or personal (F3) | Free and donation-funded (Ko-fi), no ads. Treated as **professional** (conservative) until the owner answers §11 Q3 | `packages/web/src/site-identity.ts` (`supportUrl`); `.github/FUNDING.yml` |
 | Open source; hosted instance (F5) | AGPL-3.0-or-later; hosted on Render (Frankfurt), assumed live. Open source gives no Art. 50 exemption [G ¶23] | `LICENSE`; `render.yaml` |
 | Code of Practice signatory | No | — |
 

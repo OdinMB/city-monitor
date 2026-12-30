@@ -33,6 +33,8 @@ The repo includes a `render.yaml` blueprint that creates all three services auto
 - API service `envVars`: add `ALLOWED_ORIGINS` with every origin your site is served on, comma-separated, e.g. `https://<your-site>.onrender.com,https://<your-domain>` (unset, it allows only citymonitor.app's origins).
 - The `/api/*` rewrite's destination: your API's address. With `VITE_API_BASE` set the site no longer uses it, so you can also delete it.
 
+Also put your own name, operator and links in `packages/web/src/site-identity.ts` (README, "Running your own copy"), or your copy ships the original operator's imprint, donate link and analytics.
+
 1. Go to **[Render Dashboard](https://dashboard.render.com)** → **Blueprints** → **New Blueprint Instance**
 2. Connect your GitHub repo (`OdinMB/city-monitor` or your fork)
 3. Pick the branch: **`main`**
