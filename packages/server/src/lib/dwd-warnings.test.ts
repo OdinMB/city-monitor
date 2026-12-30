@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { assertDwdWarningsShape, cityWarnRegions, parseDwdWarnings, parseDwdWarningsJsonp, warnRegionMatcher } from './dwd-warnings.js';
+import {
+  assertDwdWarningsShape, cityWarnRegions, isDwdWarningsPayload, parseDwdWarnings, parseDwdWarningsJsonp, warningsStillInForce, warnRegionMatcher,
+} from './dwd-warnings.js';
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 4, 1, 10); // 2026-05-01T10:00Z
@@ -188,6 +190,34 @@ describe('parseDwdWarnings', () => {
     ]) {
       expect(parseDwdWarnings(json, BERLIN), JSON.stringify(json)).toBeNull();
     }
+  });
+});
+
+describe('isDwdWarningsPayload', () => {
+  it('accepts a payload with a warnings object, empty or not', () => {
+    expect(isDwdWarningsPayload({ time: T0, warnings: {} })).toBe(true);
+    expect(isDwdWarningsPayload({ time: T0, warnings: { '111000000': [warning(3)] } })).toBe(true);
+  });
+
+  it('rejects anything else', () => {
+    for (const json of [null, 'warnings', [], {}, { warnings: [] }, { warnings: null }]) {
+      expect(isDwdWarningsPayload(json), JSON.stringify(json)).toBe(false);
+    }
+  });
+});
+
+describe('warningsStillInForce', () => {
+  const now = new Date('2026-12-30T12:00:00Z');
+  const ends = (validUntil: string) => ({ headline: validUntil, severity: 'moderate', description: '', validUntil });
+
+  it('keeps warnings that end later, have no end, or an unreadable one', () => {
+    const kept = [ends('2026-12-30T12:00:01Z'), ends(''), ends('bald')];
+    expect(warningsStillInForce(kept, now)).toEqual(kept);
+  });
+
+  it('drops warnings that have ended', () => {
+    expect(warningsStillInForce([ends('2026-12-30T12:00:00Z'), ends('2026-12-30T06:00:00.000Z'), ends('2026-12-30T18:00:00.000Z')], now))
+      .toEqual([ends('2026-12-30T18:00:00.000Z')]);
   });
 });
 

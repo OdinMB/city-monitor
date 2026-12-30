@@ -60,6 +60,23 @@ function isoOrEmpty(ms: unknown): string {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString();
 }
 
+/** Whether a parsed warnings.json has the `warnings` object every reader needs (it may be empty). */
+export function isDwdWarningsPayload(json: unknown): boolean {
+  return warningsOf(json) !== null;
+}
+
+/**
+ * The warnings among `alerts` still in force at `now`: those ending later, with no end (`''`)
+ * or with an end that cannot be read, as the dashboard counts them. Used to carry warnings from an
+ * earlier run over a run in which warnings.json could not be read.
+ */
+export function warningsStillInForce(alerts: WeatherAlert[], now: Date): WeatherAlert[] {
+  return alerts.filter((a) => {
+    const end = Date.parse(a.validUntil);
+    return Number.isNaN(end) || end > now.getTime();
+  });
+}
+
 /** Strips the `warnWetter.loadWarnings(...)` callback and parses the JSON inside. Throws when it is not JSON. */
 export function parseDwdWarningsJsonp(text: string): unknown {
   return JSON.parse(text.replace(/^warnWetter\.loadWarnings\(/, '').replace(/\);?\s*$/, ''));
