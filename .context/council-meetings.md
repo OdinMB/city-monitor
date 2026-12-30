@@ -78,7 +78,7 @@ interface CouncilMeeting {
 ## Frontend
 
 - Hook: `useCouncilMeetings` (1h refetch, 30min stale)
-- Strip: `CouncilMeetingsStrip` — a select picks the city-wide body (default) or one district; that source's meetings are grouped by day in a scrolling list (max 300 px), each with time, committee, district, location, agenda-item count and a link. Without any district meeting (Hamburg) the select is left out.
+- Strip: `CouncilMeetingsStrip` — a select picks the city-wide body (default) or one district; that source's meetings are grouped by day in a scrolling list (max 300 px), each with time, committee, district, location, agenda-item count and a link. Without any district meeting (Hamburg) the select is left out. Times, day headers, "Today"/"Tomorrow" and the grouping are on the city's clock and calendar (`city.timezone`, through `lib/city-time.ts`), whatever the browser's zone; `CouncilMeetingsStrip.test.tsx` runs in America/New_York to hold that.
 - Labels per city through i18next context (`{ context: cityId }`): `panel.councilMeetings.parliament_koeln` ("Rat der Stadt" / "City Council"), `parliament_muenchen` ("Stadtrat"), `parliament_hamburg` ("Bürgerschaft" / "Hamburg Parliament"), German `bvv_koeln` ("Bezirksvertretung"), `bvv_muenchen` ("Bezirksausschuss"), `title_koeln`/`title_muenchen` ("Ratssitzungen") and `title_hamburg` in all four bundles ("Sitzungen der Bürgerschaft" / "Parliament Meetings"); without a city key the Berlin wording is used. No `bvv_hamburg` yet: add "Bezirksversammlung" with a Bezirk source.
 - Span-2 tile in `CommandLayout.tsx` (governance row, after Budget) for each city with the `councilMeetings` feature; not expandable
 - i18n: `panel.councilMeetings.*` keys in all 4 locales

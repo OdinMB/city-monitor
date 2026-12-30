@@ -87,6 +87,16 @@ describe('EventsStrip links and times', () => {
     expect(screen.getByText(/20:15/)).toBeTruthy();
     expect(screen.getByText(/09:45/)).toBeTruthy();
   });
+
+  it('shows the short weekday and day, and leaves out a midnight time', () => {
+    shown.events = [
+      { ...HHT_EVENT, id: 'a', title: 'Abends', date: '2026-10-27T20:15:00' },
+      { ...HHT_EVENT, id: 'b', title: 'Ganztags', date: '2026-10-28T00:00:00' },
+    ];
+    render(<EventsStrip />);
+    expect(screen.getByText('27 Tue · 20:15')).toBeTruthy();
+    expect(screen.getByText('28 Wed')).toBeTruthy();
+  });
 });
 
 describe('EventsStrip filter rows', () => {
