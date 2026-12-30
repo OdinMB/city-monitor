@@ -229,6 +229,6 @@ export async function fetchBrightSkyForecast(city: CityConfig): Promise<WeatherD
     current: transformCurrent(currentRaw.weather),
     hourly: transformHourly(forecastRaw.weather),
     daily: rollUpDaily(forecastRaw.weather, lat, lon, city.timezone),
-    alerts: [], // populated by the existing DWD-direct fetchDwdAlerts call in ingest-weather.ts
+    alerts: [], // populated from fetchDwdWarnings in ingest-weather.ts
   };
 }
