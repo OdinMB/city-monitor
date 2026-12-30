@@ -11,11 +11,11 @@ import { Skeleton } from '../layout/Skeleton.js';
 import { TileFooter } from '../layout/TileFooter.js';
 import type { BuergeramtService } from '../../lib/api.js';
 
-/** Each service status's signal colour (globals.css): the dot's fill and the days figure's text. */
+/** Each service status's colours (globals.css): the dot's signal fill and the days figure's text role. */
 const STATUS_COLORS: Record<BuergeramtService['status'], { text: string; fill: string }> = {
-  available: { text: 'text-signal-good', fill: 'bg-signal-good' },
-  scarce: { text: 'text-signal-caution', fill: 'bg-signal-caution' },
-  none: { text: 'text-signal-bad', fill: 'bg-signal-bad' },
+  available: { text: 'text-success', fill: 'bg-signal-good' },
+  scarce: { text: 'text-caution', fill: 'bg-signal-caution' },
+  none: { text: 'text-danger', fill: 'bg-signal-bad' },
   unknown: { text: 'text-signal-unknown', fill: 'bg-signal-unknown' },
 };
 

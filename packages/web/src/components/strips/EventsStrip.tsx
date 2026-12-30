@@ -201,6 +201,8 @@ export function EventsStrip() {
   // Filter chips are min-h-6 so each tap target is at least 24px tall (WCAG 2.5.8).
   const pillActive = 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900';
   const pillInactive = 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700';
+  // A chip's count is set back at 90% opacity, which keeps it at 4.5:1 on
+  // every pill (4.9:1 on the dark inactive one; 50% was 2.3:1).
 
   // Source tab keyboard navigation
   const sourceKeys = activeSourceFilters.map((sf) => sf.key);
@@ -242,7 +244,7 @@ export function EventsStrip() {
                 }`}
               >
                 <span>{t(sf.labelKey)}</span>
-                <span className="text-[10px] opacity-50">{count}</span>
+                <span className="text-[10px] opacity-90">{count}</span>
               </button>
             );
           })}
@@ -270,7 +272,7 @@ export function EventsStrip() {
                 }`}
               >
                 <span>{cat === 'all' ? t('panel.events.all') : t(`category.${cat}`, cat)}</span>
-                <span className="text-[10px] opacity-50">{count}</span>
+                <span className="text-[10px] opacity-90">{count}</span>
               </button>
             );
           })}

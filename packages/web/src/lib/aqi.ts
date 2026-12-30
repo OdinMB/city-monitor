@@ -30,18 +30,24 @@ export interface AqiLevel {
 export interface EuropeanAqiLevel extends AqiLevel {
   /** Tailwind classes for a tinted background. */
   bg: string;
+  /**
+   * Text colour role in the band's hue for the value or band name as text
+   * (globals.css): 4.5:1 on the tile and on `bg` in both themes, where `color`
+   * itself is too light or too dark.
+   */
+  text: string;
 }
 
 const WHITE = '#ffffff';
 const DARK = '#1f2937';
 
 const EU_LEVELS: Array<{ max: number } & EuropeanAqiLevel> = [
-  { max: 20, label: 'good', color: '#50C878', bg: 'bg-green-100 dark:bg-green-900/30' },
-  { max: 40, label: 'fair', color: '#FFD700', bg: 'bg-yellow-100 dark:bg-yellow-900/30' },
-  { max: 60, label: 'moderate', color: '#FF8C00', bg: 'bg-orange-100 dark:bg-orange-900/30' },
-  { max: 80, label: 'poor', color: '#FF4444', bg: 'bg-red-100 dark:bg-red-900/30' },
-  { max: 100, label: 'veryPoor', color: '#8B008B', bg: 'bg-purple-100 dark:bg-purple-900/30' },
-  { max: Infinity, label: 'extremelyPoor', color: '#800000', bg: 'bg-red-200 dark:bg-red-900/50' },
+  { max: 20, label: 'good', color: '#50C878', bg: 'bg-green-100 dark:bg-green-900/30', text: 'text-scale-green' },
+  { max: 40, label: 'fair', color: '#FFD700', bg: 'bg-yellow-100 dark:bg-yellow-900/30', text: 'text-scale-yellow' },
+  { max: 60, label: 'moderate', color: '#FF8C00', bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-scale-orange' },
+  { max: 80, label: 'poor', color: '#FF4444', bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-scale-red' },
+  { max: 100, label: 'veryPoor', color: '#8B008B', bg: 'bg-purple-100 dark:bg-purple-900/30', text: 'text-scale-purple' },
+  { max: Infinity, label: 'extremelyPoor', color: '#800000', bg: 'bg-red-200 dark:bg-red-900/50', text: 'text-scale-maroon' },
 ].map((l) => ({ ...l, labelKey: `panel.airQuality.level.${l.label}`, textColor: WHITE }));
 
 /**

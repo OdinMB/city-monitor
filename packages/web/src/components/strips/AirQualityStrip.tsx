@@ -195,10 +195,10 @@ export function AirQualityStrip({ expanded }: { expanded: boolean }) {
       <div className={expanded ? '' : 'flex-1 flex flex-col justify-center'}>
         {/* Centered AQI number + level */}
         <div className="flex flex-col items-center gap-2 mb-3">
-          <span className="text-3xl font-bold leading-none" style={{ color: level.color }}>
+          <span className={`text-3xl font-bold leading-none ${level.text}`}>
             {aqiValue}
           </span>
-          <span className="text-sm font-semibold" style={{ color: level.color }}>
+          <span className={`text-sm font-semibold ${level.text}`}>
             {t(`panel.airQuality.level.${level.label}`)} (AQI)
           </span>
         </div>

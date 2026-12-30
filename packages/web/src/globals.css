@@ -23,6 +23,13 @@
   --color-level-low: var(--level-low);
   --color-level-moderate: var(--level-moderate);
   --color-level-high: var(--level-high);
+  --color-info: var(--info);
+  --color-scale-green: var(--scale-green);
+  --color-scale-yellow: var(--scale-yellow);
+  --color-scale-orange: var(--scale-orange);
+  --color-scale-red: var(--scale-red);
+  --color-scale-purple: var(--scale-purple);
+  --color-scale-maroon: var(--scale-maroon);
 
   --color-signal-good: var(--signal-good);
   --color-signal-caution: var(--signal-caution);
@@ -116,28 +123,40 @@
 /* Colour roles: what a colour means, set once for light and dark. A component
    writes text-link, bg-signal-good or badge-good rather than a palette colour
    and its dark: partner, so a contrast fix is one value here. Values are
-   Tailwind palette variables (or the literal a tile used to set inline), so a
-   role paints exactly what the classes it replaced painted. Where two tiles
-   showed one state in different shades, each kept its shade under its own
-   role. Pinned by colour-roles.test.ts. */
+   Tailwind palette variables or literals (the signal fills); light-theme text
+   values are the shade that reaches 4.5:1, which is darker than the classes
+   the roles first replaced where those fell short. Pinned to their palette
+   colours by colour-roles.test.ts; text-contrast.test.ts checks that
+   every text colour reaches 4.5:1 on the page and the tile in both themes. */
 
 /* Text roles: text-<role>. */
 :root {
   --link: var(--color-blue-600);      /* links and link-styled buttons */
-  --positive: var(--color-green-500); /* good: a change for the better */
-  --negative: var(--color-red-500);   /* bad: a change for the worse */
+  --positive: var(--color-green-700); /* good: a change for the better */
+  --negative: var(--color-red-600);   /* bad: a change for the worse */
   --warning: var(--color-amber-700);  /* caution about the data itself: stale */
   --muted: var(--color-gray-500);     /* secondary text; a change of zero */
-  /* A status line in words: all clear (every Bürgeramt service bookable, no
-     pollen today), partly a problem (some appointments scarce), a problem
-     (some services unavailable). */
-  --success: var(--color-green-600);
-  --caution: var(--color-amber-600);
-  --danger: var(--color-red-500);
+  /* A status in words or figures: all clear (a Bürgeramt service bookable,
+     no pollen today, every lift working, good bathing water, a normal river
+     level), partly a problem (appointments scarce), a problem (no
+     appointments), and info (a low river level). */
+  --success: var(--color-green-700);
+  --caution: var(--color-amber-700);
+  --danger: var(--color-red-600);
+  --info: var(--color-blue-700);
   /* A measured level named in words (wastewater viral load). */
-  --level-low: var(--color-green-500);
-  --level-moderate: var(--color-amber-500);
-  --level-high: var(--color-red-500);
+  --level-low: var(--color-green-700);
+  --level-moderate: var(--color-amber-700);
+  --level-high: var(--color-red-600);
+  /* Text in the hue of a data scale's dot (UV index, European AQI), for its
+     value or its band's name; the dot keeps the scale's own colour. Each also
+     reaches 4.5:1 on the AQI band's tint (lib/aqi.ts). */
+  --scale-green: var(--color-green-800);
+  --scale-yellow: var(--color-yellow-700);
+  --scale-orange: var(--color-orange-700);
+  --scale-red: var(--color-red-700);
+  --scale-purple: var(--color-purple-600);
+  --scale-maroon: var(--color-red-800);
 }
 .dark {
   --link: var(--color-blue-400);
@@ -148,13 +167,22 @@
   --success: var(--color-green-400);
   --caution: var(--color-amber-400);
   --danger: var(--color-red-400);
+  --info: var(--color-blue-400);
   --level-low: var(--color-green-400);
   --level-moderate: var(--color-amber-400);
   --level-high: var(--color-red-400);
+  --scale-green: var(--color-green-400);
+  --scale-yellow: var(--color-yellow-400);
+  --scale-orange: var(--color-orange-400);
+  --scale-red: var(--color-red-400);
+  --scale-purple: var(--color-purple-400);
+  --scale-maroon: var(--color-red-300);
 }
 
 /* Fill roles, one colour in both themes: bg-<role> for a dot or a solid badge
-   (white text), text-<role> for a figure in the same colour.
+   (gray-900 text, 4.5:1 on every signal fill). Too light for text on a tile:
+   a figure in the status's colour uses the text role (success, caution,
+   danger, info).
    signal-*: the status of a water gauge, a bathing spot and a Bürgeramt
    service (info is a low water level). severity-*: a transit disruption's dot. */
 :root {
@@ -227,13 +255,13 @@
 
 :root {
   --badge-neutral-bg: var(--color-gray-100);         --badge-neutral-text: var(--color-gray-600);
-  --badge-good-bg: var(--color-green-50);            --badge-good-text: var(--color-green-600);
-  --badge-good-strong-bg: var(--color-green-100);    --badge-good-strong-text: var(--color-green-700);
-  --badge-fair-bg: var(--color-yellow-50);           --badge-fair-text: var(--color-yellow-600);
-  --badge-moderate-bg: var(--color-orange-50);       --badge-moderate-text: var(--color-orange-600);
+  --badge-good-bg: var(--color-green-50);            --badge-good-text: var(--color-green-700);
+  --badge-good-strong-bg: var(--color-green-100);    --badge-good-strong-text: var(--color-green-800);
+  --badge-fair-bg: var(--color-yellow-50);           --badge-fair-text: var(--color-yellow-700);
+  --badge-moderate-bg: var(--color-orange-50);       --badge-moderate-text: var(--color-orange-700);
   --badge-moderate-strong-bg: var(--color-orange-100); --badge-moderate-strong-text: var(--color-orange-700);
   --badge-severe-bg: var(--color-red-100);           --badge-severe-text: var(--color-red-700);
-  --badge-caution-bg: var(--color-amber-50);         --badge-caution-text: var(--color-amber-600);
+  --badge-caution-bg: var(--color-amber-50);         --badge-caution-text: var(--color-amber-700);
   --badge-info-bg: var(--color-blue-50);             --badge-info-text: var(--color-blue-600);
 
   --tag-news-local-bg: var(--color-gray-100);        --tag-news-local-text: var(--color-gray-700);
@@ -242,9 +270,9 @@
   --tag-news-culture-bg: var(--color-amber-100);     --tag-news-culture-text: var(--color-amber-700);
   --tag-news-crime-bg: var(--color-red-100);         --tag-news-crime-text: var(--color-red-700);
   --tag-news-weather-bg: var(--color-cyan-100);      --tag-news-weather-text: var(--color-cyan-700);
-  --tag-news-economy-bg: var(--color-green-100);     --tag-news-economy-text: var(--color-green-700);
+  --tag-news-economy-bg: var(--color-green-100);     --tag-news-economy-text: var(--color-green-800);
   --tag-news-sports-bg: var(--color-orange-100);     --tag-news-sports-text: var(--color-orange-700);
-  --tag-event-free-bg: var(--color-green-100);       --tag-event-free-text: var(--color-green-700);
+  --tag-event-free-bg: var(--color-green-100);       --tag-event-free-text: var(--color-green-800);
   --tag-council-bvv-bg: var(--color-blue-50);        --tag-council-bvv-text: var(--color-blue-600);
   --tag-council-parliament-bg: var(--color-purple-50); --tag-council-parliament-text: var(--color-purple-600);
   --tag-line-u-bg: var(--color-blue-600);            --tag-line-u-text: var(--color-white);

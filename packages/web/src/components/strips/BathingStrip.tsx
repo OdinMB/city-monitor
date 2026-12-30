@@ -11,11 +11,11 @@ import { Skeleton } from '../layout/Skeleton.js';
 import { TileFooter } from '../layout/TileFooter.js';
 import type { BathingSpot } from '../../lib/api.js';
 
-/** Each water quality's signal colour (globals.css): its count's text, and the dot and badge fill. */
+/** Each water quality's colours (globals.css): its count's text role, and the dot and badge's signal fill. */
 const QUALITY_COLORS: Record<string, { text: string; fill: string }> = {
-  good: { text: 'text-signal-good', fill: 'bg-signal-good' },
-  warning: { text: 'text-signal-caution', fill: 'bg-signal-caution' },
-  poor: { text: 'text-signal-bad', fill: 'bg-signal-bad' },
+  good: { text: 'text-success', fill: 'bg-signal-good' },
+  warning: { text: 'text-caution', fill: 'bg-signal-caution' },
+  poor: { text: 'text-danger', fill: 'bg-signal-bad' },
 };
 
 const SLOTS = 7;
@@ -50,7 +50,7 @@ const SpotRow = memo(function SpotRow({ spot, t }: { spot: BathingSpot; t: (k: s
       </div>
 
       {/* Quality badge */}
-      <div className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium text-white leading-tight ${color.fill}`}>
+      <div className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium text-gray-900 leading-tight ${color.fill}`}>
         {t(`panel.bathing.quality.${spot.quality}`)}
       </div>
     </div>

@@ -89,7 +89,7 @@ export function TopBar() {
                 className="inline-flex items-center gap-1 min-w-0 px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer whitespace-nowrap"
                 aria-label={`${t('panel.airQuality.title')}: ${aqi} ${aqiName}, ${aqiLevelText}`}
               >
-                <span className="shrink-0 font-semibold" style={{ color: aqiLevel.color }}>
+                <span className={`shrink-0 font-semibold ${aqiLevel.text}`}>
                   {aqi}
                 </span>
                 <span className="min-w-0 truncate text-muted">

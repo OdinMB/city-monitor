@@ -116,7 +116,7 @@ export function WeatherStrip({ expanded }: { expanded: boolean }) {
                       <div className="text-xl my-0.5">{info.icon}</div>
                       <div className="text-gray-900 dark:text-gray-100 font-medium">{formatDegrees(Math.round(h.temp))}</div>
                       {h.uvIndex != null && h.uvIndex > 0 && (
-                        <div className="mt-0.5" style={{ color: getUvLevel(h.uvIndex).color }}>
+                        <div className={`mt-0.5 ${getUvLevel(h.uvIndex).text}`}>
                           {Math.round(h.uvIndex)}
                         </div>
                       )}
@@ -143,7 +143,7 @@ export function WeatherStrip({ expanded }: { expanded: boolean }) {
                         <div className="text-blue-500 mt-0.5">{withUnit(formatDecimal(d.precip), 'mm', { attached: true })}</div>
                       )}
                       {d.uvIndexMax != null && d.uvIndexMax > 0 && (
-                        <div className="mt-0.5" style={{ color: getUvLevel(d.uvIndexMax).color }}>
+                        <div className={`mt-0.5 ${getUvLevel(d.uvIndexMax).text}`}>
                           UV {Math.round(d.uvIndexMax)}
                         </div>
                       )}

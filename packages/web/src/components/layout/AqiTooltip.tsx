@@ -17,7 +17,7 @@ export function AqiTooltip() {
     <div className="p-3 w-56">
       <div className="flex items-center gap-3 mb-3">
         <div className={`flex flex-col items-center px-2 py-1 rounded ${level.bg}`}>
-          <span className="text-lg font-bold" style={{ color: level.color }}>
+          <span className={`text-lg font-bold ${level.text}`}>
             {Math.round(data.current.europeanAqi)}
           </span>
         </div>
