@@ -2,17 +2,21 @@ import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { PageShell } from '../components/layout/PageShell.js';
 import { ObfuscatedEmail, ObfuscatedAddress } from '../components/ObfuscatedContact.js';
+import { siteIdentity } from '../site-identity.js';
 
 const LINK_CLASS = 'text-link hover:underline';
 
 export function ImprintPage() {
+  const { name, operator, sourceUrl, licenseUrl } = siteIdentity;
+  const title = `Legal Notice / Impressum — ${name}`;
+  const description = `Legal notice and contact information for ${name}.`;
   return (
     <PageShell>
       <Helmet>
-        <title>Legal Notice / Impressum — City Monitor</title>
-        <meta name="description" content="Legal notice and contact information for City Monitor." />
-        <meta property="og:title" content="Legal Notice / Impressum — City Monitor" />
-        <meta property="og:description" content="Legal notice and contact information for City Monitor." />
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
       </Helmet>
 
       <article className="space-y-8">
@@ -21,33 +25,30 @@ export function ImprintPage() {
         {/* Profile card */}
         <aside className="flex items-center gap-5 p-5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
           {/* Served from public/ so the CSP's img-src 'self' covers it. */}
-          <img
-            src="/imprint-photo.jpg"
-            alt="Odin Mühlenbein"
-            width={72}
-            height={72}
-            className="rounded-full shrink-0 ring-2 ring-gray-200 dark:ring-gray-700"
-          />
+          {operator.photo && (
+            <img
+              src={operator.photo}
+              alt={operator.name}
+              width={72}
+              height={72}
+              className="rounded-full shrink-0 ring-2 ring-gray-200 dark:ring-gray-700"
+            />
+          )}
           <div>
-            <p className="font-semibold text-base">Odin Mühlenbein</p>
-            <p className="text-sm text-muted">AI Tinkerer</p>
+            <p className="font-semibold text-base">{operator.name}</p>
+            <p className="text-sm text-muted">{operator.role}</p>
             <div className="flex gap-3 mt-1.5">
-              <a
-                href="https://odins.website"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`text-sm ${LINK_CLASS}`}
-              >
-                Website
-              </a>
-              <a
-                href="https://www.linkedin.com/in/odinmuehlenbein/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`text-sm ${LINK_CLASS}`}
-              >
-                LinkedIn
-              </a>
+              {operator.links.map((link) => (
+                <a
+                  key={link.url}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`text-sm ${LINK_CLASS}`}
+                >
+                  {link.label}
+                </a>
+              ))}
             </div>
           </div>
         </aside>
@@ -86,7 +87,7 @@ export function ImprintPage() {
           <span>
             Open source under the{' '}
             <a
-              href="https://github.com/OdinMB/city-monitor/blob/main/LICENSE"
+              href={licenseUrl}
               target="_blank"
               rel="noopener noreferrer"
               className={LINK_CLASS}
@@ -96,7 +97,7 @@ export function ImprintPage() {
           </span>
           <span aria-hidden="true">·</span>
           <a
-            href="https://github.com/OdinMB/city-monitor"
+            href={sourceUrl}
             target="_blank"
             rel="noopener noreferrer"
             className={LINK_CLASS}

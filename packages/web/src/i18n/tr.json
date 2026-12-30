@@ -1,11 +1,11 @@
 {
   "app": {
-    "title": "City Monitor",
+    "title": "{{siteName}}",
     "noscript": "Bu site JavaScript gerektirir.",
     "scrollToDashboard": "Gösterge paneline kaydır"
   },
   "cityPicker": {
-    "title": "City Monitor — şehrinizi seçin",
+    "title": "{{siteName}} — şehrinizi seçin",
     "intro": "Açık verilerden gerçek zamanlı gösterge panelleri: haberler, hava durumu, uyarılar ve daha fazlası. Şu anda orada neler olduğunu görmek için bir şehir seçin.",
     "topics_one": "{{count}} konu",
     "topics_other": "{{count}} konu",
@@ -1197,7 +1197,7 @@
       "change": "Harita katmanlarını değiştir"
     },
     "share": "Bu görünümü paylaş",
-    "shareTitle": "City Monitor {{city}}",
+    "shareTitle": "{{siteName}} {{city}}",
     "copied": "Bağlantı kopyalandı",
     "copyFailed": "Bu bağlantıyı kopyalayın",
     "section": {

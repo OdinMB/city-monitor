@@ -7,6 +7,7 @@ import { useEvents } from '../hooks/useEvents.js';
 import { PageShell } from '../components/layout/PageShell.js';
 import { CitySwitcher } from '../components/layout/CitySwitcher.js';
 import { getAllCities } from '../config/index.js';
+import { siteIdentity } from '../site-identity.js';
 import { safeUrl } from '../lib/safe-url.js';
 import { waqiAgencies } from '../lib/aqi.js';
 
@@ -682,13 +683,14 @@ export function SourcesPage() {
   }, [city.id]);
 
   useEffect(() => {
-    document.title = `Data Sources — City Monitor ${city.name}`;
+    const site = siteIdentity.name;
+    document.title = `Data Sources — ${site} ${city.name}`;
     const desc = document.querySelector('meta[name="description"]');
-    if (desc) desc.setAttribute('content', `All data sources used by City Monitor for ${city.name}. Open data from ${sourceCount}+ sources.`);
+    if (desc) desc.setAttribute('content', `All data sources used by ${site} for ${city.name}. Open data from ${sourceCount}+ sources.`);
     const ogTitle = document.querySelector('meta[property="og:title"]');
-    if (ogTitle) ogTitle.setAttribute('content', `Data Sources — City Monitor ${city.name}`);
+    if (ogTitle) ogTitle.setAttribute('content', `Data Sources — ${site} ${city.name}`);
     const ogDesc = document.querySelector('meta[property="og:description"]');
-    if (ogDesc) ogDesc.setAttribute('content', `All data sources used by City Monitor for ${city.name}.`);
+    if (ogDesc) ogDesc.setAttribute('content', `All data sources used by ${site} for ${city.name}.`);
   }, [city.name, sourceCount]);
 
   return (
@@ -701,7 +703,7 @@ export function SourcesPage() {
             Data Sources — {city.name}
           </h1>
           <p className="mt-2 text-gray-600 dark:text-gray-400 text-base">
-            City Monitor aggregates publicly available data from{' '}
+            {siteIdentity.name} aggregates publicly available data from{' '}
             <strong className="text-gray-900 dark:text-gray-100">
               {sourceCount} sources
             </strong>.

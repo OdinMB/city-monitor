@@ -92,7 +92,7 @@ The [`.context/`](.context/) folder holds the project's working docs: how each p
 **The maintainer's areas** (read, then [propose](#changes-only-the-maintainer-makes))
 
 - Build scripts, CI, environment variables, the CSP: [deployment.md](.context/deployment.md)
-- Running your own instance on Render: [deploy-on-render.md](.context/deploy-on-render.md)
+- Running your own instance on Render: [deploy-on-render.md](.context/deploy-on-render.md), after putting your own name, links and contact details in `packages/web/src/site-identity.ts` ([README](README.md#running-your-own-copy))
 - LLM models, reasoning effort and prompts: [model-eval.md](.context/model-eval.md)
 - The licence and the source-code footer: [licensing.md](.context/licensing.md)
 

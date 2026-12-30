@@ -1,19 +1,11 @@
 import { Fragment, useMemo } from 'react';
+import { siteIdentity, operatorAddress, operatorEmail } from '../site-identity.js';
 
-/** Reverse a string (Unicode-safe) to deter naïve scrapers */
-const r = (s: string) => [...s].reverse().join('');
-
-const EMAIL_USER = 'tcatnoc';
-const EMAIL_DOMAIN = 'ppa.rotinomytic';
-
-const ADDRESS_LINES = [
-  'niebnelh\u00FCM nidO',
-  '05 eellanennoS',
-  'nilreB 54021',
-];
+// The operator's address and email are kept backwards in site-identity.ts to
+// deter naïve scrapers, and turned around only here, as the page renders.
 
 export function ObfuscatedEmail({ className }: { className?: string }) {
-  const addr = useMemo(() => `${r(EMAIL_USER)}@${r(EMAIL_DOMAIN)}`, []);
+  const addr = useMemo(() => operatorEmail(siteIdentity), []);
 
   return (
     <a href={`mailto:${addr}`} className={className}>
@@ -23,7 +15,7 @@ export function ObfuscatedEmail({ className }: { className?: string }) {
 }
 
 export function ObfuscatedAddress() {
-  const lines = useMemo(() => ADDRESS_LINES.map(r), []);
+  const lines = useMemo(() => operatorAddress(siteIdentity), []);
 
   return (
     <address className="not-italic text-sm leading-relaxed">

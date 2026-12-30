@@ -5,6 +5,7 @@
  */
 
 import type { WebCityConfig } from '@city-monitor/shared';
+import { siteIdentity } from '../site-identity.js';
 
 export interface PageMeta {
   /** Route path, e.g. '/imprint' */
@@ -57,6 +58,7 @@ export function seoPages(activeCities: readonly WebCityConfig[], hasImage: (file
     return { ...city, ...meta };
   });
   const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(cities.map((city) => city.name));
+  const site = siteIdentity.name;
 
   return [
     {
@@ -64,37 +66,37 @@ export function seoPages(activeCities: readonly WebCityConfig[], hasImage: (file
       // one, / redirects to it. Its HTML is dist/index.html, which also
       // answers every route not listed here (render.yaml's rewrite).
       path: '/',
-      title: 'City Monitor — Choose your city',
+      title: `${site} — Choose your city`,
       description: `Real-time dashboards for ${names} from open data: news, weather, warnings, water levels and more.`,
       ogImage: 'og-default.png',
       dashboard: true,
     },
     {
       path: '/imprint',
-      title: 'Legal Notice — City Monitor',
-      description: 'Legal notice and contact information for City Monitor.',
+      title: `Legal Notice — ${site}`,
+      description: `Legal notice and contact information for ${site}.`,
     },
     {
       path: '/privacy',
-      title: 'Privacy Policy — City Monitor',
-      description: 'Privacy policy for City Monitor. No tracking cookies, no user tracking, privacy-friendly analytics.',
+      title: `Privacy Policy — ${site}`,
+      description: `Privacy policy for ${site}. No tracking cookies, no user tracking, privacy-friendly analytics.`,
     },
     {
       path: '/no-ads-no-tracking',
-      title: 'No Ads, No Tracking — City Monitor',
-      description: 'City Monitor is free, open source, and respects your privacy. No ads, no tracking, no tracking cookies.',
+      title: `No Ads, No Tracking — ${site}`,
+      description: `${site} is free, open source, and respects your privacy. No ads, no tracking, no tracking cookies.`,
     },
     ...cities.map((city) => ({
       path: `/${city.id}`,
-      title: `City Monitor — ${city.name}`,
+      title: `${site} — ${city.name}`,
       description: city.description,
       ogImage: city.ogImage,
       dashboard: true,
     })),
     ...cities.map((city) => ({
       path: `/${city.id}/sources`,
-      title: `Data Sources — City Monitor ${city.name}`,
-      description: `All data sources used by City Monitor for ${city.name}.`,
+      title: `Data Sources — ${site} ${city.name}`,
+      description: `All data sources used by ${site} for ${city.name}.`,
       ogImage: city.ogImage,
     })),
   ];

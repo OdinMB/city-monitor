@@ -1,11 +1,11 @@
 {
   "app": {
-    "title": "City Monitor",
+    "title": "{{siteName}}",
     "noscript": "Diese Seite benötigt JavaScript.",
     "scrollToDashboard": "Zum Dashboard scrollen"
   },
   "cityPicker": {
-    "title": "City Monitor — Wählen Sie Ihre Stadt",
+    "title": "{{siteName}} — Wählen Sie Ihre Stadt",
     "intro": "Echtzeit-Dashboards aus offenen Daten: Nachrichten, Wetter, Warnungen und mehr. Wählen Sie eine Stadt, um zu sehen, was dort gerade passiert.",
     "topics_one": "{{count}} Thema",
     "topics_other": "{{count}} Themen",
@@ -1207,7 +1207,7 @@
       "change": "Kartenebenen ändern"
     },
     "share": "Diese Ansicht teilen",
-    "shareTitle": "City Monitor {{city}}",
+    "shareTitle": "{{siteName}} {{city}}",
     "copied": "Link kopiert",
     "copyFailed": "Diesen Link kopieren",
     "section": {

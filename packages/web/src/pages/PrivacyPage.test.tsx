@@ -7,6 +7,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { PrivacyPage } from './PrivacyPage.js';
 import { getAllCities } from '../config/index.js';
+import { siteIdentity } from '../site-identity.js';
+import { SIMPLE_ANALYTICS } from '../lib/simple-analytics.js';
 
 /**
  * The privacy page lists the third-party hosts a visitor's browser contacts
@@ -75,13 +77,14 @@ function storageKeys(): string[] {
 }
 
 /**
- * Third-party hosts only: the site's own domain and its subdomains, such as
- * the API on api.citymonitor.app, are first party and need no row.
+ * Third-party hosts only: the site's own domain (site-identity.ts) and its
+ * subdomains, such as the API's own subdomain, are first party and need no row.
  */
 function thirdPartyHostsIn(text: string): string[] {
+  const site = new URL(siteIdentity.url).hostname;
   const hosts = [...text.matchAll(/https:\/\/(?:\*\.)?([a-z0-9.-]+)/g)]
     .map((m) => m[1])
-    .filter((host) => host !== 'citymonitor.app' && !host.endsWith('.citymonitor.app'));
+    .filter((host) => host !== site && !host.endsWith(`.${site}`));
   return [...new Set(hosts)];
 }
 
@@ -120,7 +123,7 @@ describe('PrivacyPage third-party hosts', () => {
 
   it('names every third-party host the HTML shell loads from', () => {
     const hosts = htmlShellHosts();
-    expect(hosts).toContain('scripts.simpleanalyticscdn.com');
+    if (siteIdentity.analytics === 'simple-analytics') expect(hosts).toContain(SIMPLE_ANALYTICS.hosts[0]);
     const text = pageText();
     for (const host of hosts) expect(text, host).toContain(host);
   });

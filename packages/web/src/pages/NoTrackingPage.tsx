@@ -1,7 +1,7 @@
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { PageShell } from '../components/layout/PageShell.js';
-import { SUPPORT_URL } from '../lib/constants.js';
+import { siteIdentity } from '../site-identity.js';
 
 const CHECK = (
   <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500 inline-block shrink-0" aria-hidden="true">
@@ -25,19 +25,28 @@ const ROWS = [
 
 const CARDS = [
   { title: 'No Ads', icon: '🚫', body: 'Not now, not ever. No display ads, sponsored content, or "recommended" links.' },
-  { title: 'No Tracking', icon: '👤', body: "No tracking cookies, no pixels, no fingerprinting. We use Simple Analytics for privacy-friendly page views — they don't track you either." },
+  {
+    title: 'No Tracking',
+    icon: '👤',
+    body: siteIdentity.analytics === 'simple-analytics'
+      ? "No tracking cookies, no pixels, no fingerprinting. We use Simple Analytics for privacy-friendly page views — they don't track you either."
+      : 'No tracking cookies, no pixels, no fingerprinting.',
+  },
   { title: 'No Tracking Cookies', icon: '🍪', body: "No tracking or advertising cookies. Your theme and language, plus three flags for warnings you dismissed and tips you've seen, live in localStorage. Once you rearrange the tiles or change the map, one first-party cookie remembers that layout for you, and nothing else." },
   { title: 'No Paywalls', icon: '🔓', body: 'Everything is free. The dashboard, the API, the source code. No premium tiers.' },
 ];
 
 export function NoTrackingPage() {
+  const { name, supportUrl } = siteIdentity;
+  const title = `No Ads, No Tracking — ${name}`;
+  const description = `${name} is free, open source, and respects your privacy. No ads, no tracking, no tracking cookies.`;
   return (
     <PageShell>
       <Helmet>
-        <title>No Ads, No Tracking — City Monitor</title>
-        <meta name="description" content="City Monitor is free, open source, and respects your privacy. No ads, no tracking, no tracking cookies." />
-        <meta property="og:title" content="No Ads, No Tracking — City Monitor" />
-        <meta property="og:description" content="City Monitor is free, open source, and respects your privacy. No ads, no tracking, no tracking cookies." />
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
       </Helmet>
 
       <article className="space-y-10">
@@ -46,7 +55,7 @@ export function NoTrackingPage() {
             No Ads. No Tracking. No Tracking Cookies.
           </h1>
           <p className="mt-2 text-gray-600 dark:text-gray-400 text-base">
-            Most free web services make money from your data. City Monitor is different.
+            Most free web services make money from your data. {name} is different.
           </p>
         </header>
 
@@ -56,7 +65,7 @@ export function NoTrackingPage() {
             <thead>
               <tr className="bg-gray-100 dark:bg-gray-800/60 text-start">
                 <th className="px-4 py-3 font-semibold" />
-                <th className="px-4 py-3 font-semibold text-emerald-600 dark:text-emerald-400">City Monitor</th>
+                <th className="px-4 py-3 font-semibold text-emerald-600 dark:text-emerald-400">{name}</th>
                 <th className="px-4 py-3 font-semibold text-muted">Typical dashboard</th>
               </tr>
             </thead>
@@ -106,21 +115,23 @@ export function NoTrackingPage() {
           </p>
         </div>
 
-        {/* CTA */}
-        <div className="rounded-xl bg-gradient-to-br from-gray-100 to-gray-50 dark:from-gray-800/50 dark:to-gray-900 border border-gray-200 dark:border-gray-800 text-center px-6 py-10">
-          <h2 className="text-xl font-bold mb-2">How We Stay Free</h2>
-          <p className="text-sm text-gray-600 dark:text-gray-400 mb-5 max-w-sm mx-auto">
-            Free. Open source. Without ads. Help us keep it that way.
-          </p>
-          <a
-            href={SUPPORT_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-block px-6 py-2.5 text-sm font-semibold rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 hover:opacity-90 transition-opacity shadow-sm"
-          >
-            Support Us
-          </a>
-        </div>
+        {/* CTA, when the site has a donation page */}
+        {supportUrl && (
+          <div className="rounded-xl bg-gradient-to-br from-gray-100 to-gray-50 dark:from-gray-800/50 dark:to-gray-900 border border-gray-200 dark:border-gray-800 text-center px-6 py-10">
+            <h2 className="text-xl font-bold mb-2">How We Stay Free</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-5 max-w-sm mx-auto">
+              Free. Open source. Without ads. Help us keep it that way.
+            </p>
+            <a
+              href={supportUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block px-6 py-2.5 text-sm font-semibold rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 hover:opacity-90 transition-opacity shadow-sm"
+            >
+              Support Us
+            </a>
+          </div>
+        )}
       </article>
     </PageShell>
   );

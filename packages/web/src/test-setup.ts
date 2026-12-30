@@ -7,12 +7,13 @@ import en from './i18n/en.json';
 import de from './i18n/de.json';
 import tr from './i18n/tr.json';
 import ar from './i18n/ar.json';
+import { siteIdentity } from './site-identity.js';
 
 i18n.use(initReactI18next).init({
   resources: { en: { translation: en }, de: { translation: de }, tr: { translation: tr }, ar: { translation: ar } },
   lng: 'en',
   fallbackLng: 'en',
-  interpolation: { escapeValue: false },
+  interpolation: { escapeValue: false, defaultVariables: { siteName: siteIdentity.name } },
 });
 
 // The DOM mocks below are for jsdom. A test file that runs in Node instead

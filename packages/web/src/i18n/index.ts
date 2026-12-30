@@ -6,6 +6,7 @@ import en from './en.json';
 import tr from './tr.json';
 import ar from './ar.json';
 import { UI_LANGUAGES } from './languages.js';
+import { siteIdentity } from '../site-identity.js';
 
 i18n
   .use(LanguageDetector)
@@ -26,6 +27,8 @@ i18n
     },
     interpolation: {
       escapeValue: false,
+      // {{siteName}} in any string is the site's name (site-identity.ts).
+      defaultVariables: { siteName: siteIdentity.name },
     },
   });
 
