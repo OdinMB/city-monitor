@@ -32,15 +32,6 @@ const STATION_DELAY_MS = 1_500;
  * "all clear".
  */
 const MIN_STATION_SHARE = 0.5;
-/**
- * From this many runs in a row that did not count as a check for a city, each
- * run throws once every city is done, so the scheduler raises job_failed.
- */
-export const MISSED_CHECKS_BEFORE_FAILURE = 4;
-
-class TransitCoverageError extends Error {
-  override name = 'TransitCoverageError';
-}
 
 function hasEnoughStations(answered: number, total: number): boolean {
   return answered > 0 && answered >= total * MIN_STATION_SHARE;
@@ -86,11 +77,8 @@ function sleep(ms: number): Promise<void> {
 export function createTransitIngestion(cache: Cache, db: Db | null = null) {
   // Cities already told that their Geofox credentials are missing: said once per process
   const missingCredentialsLogged = new Set<string>();
-  // Runs in a row, per city, that did not count as a check (in memory: a restart starts again at 0)
-  const missedChecks = new Map<string, number>();
 
   return async function ingestTransit(): Promise<void> {
-    const failing: string[] = [];
     for (const city of getActiveCities()) {
       const transit = city.dataSources.transit;
       if (!transit || !hasTransitSource(city)) continue;
@@ -102,27 +90,15 @@ export function createTransitIngestion(cache: Cache, db: Db | null = null) {
         continue;
       }
 
-      // Null: the run does not count as a check, and the last stored alerts stay as they are
-      let alerts: TransitAlert[] | null = null;
       try {
-        alerts = transit.provider === 'geofox'
+        const alerts = transit.provider === 'geofox'
           ? await fetchGeofoxAlerts(city, transit, cache)
           : await fetchHafasAlerts(city.id, transit);
+        // Null: the run does not count as a check, and the last stored alerts stay as they are
+        if (alerts) await storeAlerts(city.id, alerts, cache, db);
       } catch (err) {
         log.error(`${city.id} failed`, err);
       }
-
-      if (alerts) {
-        missedChecks.delete(city.id);
-        await storeAlerts(city.id, alerts, cache, db);
-        continue;
-      }
-      const missed = (missedChecks.get(city.id) ?? 0) + 1;
-      missedChecks.set(city.id, missed);
-      if (missed >= MISSED_CHECKS_BEFORE_FAILURE) failing.push(`${city.id} (${missed} runs)`);
-    }
-    if (failing.length > 0) {
-      throw new TransitCoverageError(`no transit check in a row: ${failing.join(', ')}`);
     }
   };
 }

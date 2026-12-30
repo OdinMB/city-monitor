@@ -3,7 +3,7 @@ import { createCache } from '../lib/cache.js';
 import type { TransitAlert } from '@city-monitor/shared';
 import type { Db } from '../db/index.js';
 import { saveTransitAlerts } from '../db/writes.js';
-import { MISSED_CHECKS_BEFORE_FAILURE, createTransitIngestion, hasTransitSource, ingestsTransit } from './ingest-transit.js';
+import { createTransitIngestion, hasTransitSource, ingestsTransit } from './ingest-transit.js';
 import { geofoxSignature } from '../lib/geofox.js';
 
 vi.mock('../db/writes.js', () => ({ saveTransitAlerts: vi.fn().mockResolvedValue(undefined) }));
@@ -185,36 +185,19 @@ describe('ingest-transit station coverage (Berlin)', () => {
     expect(saveTransitAlerts).not.toHaveBeenCalled();
   });
 
-  it(`throws from the ${MISSED_CHECKS_BEFORE_FAILURE}th run in a row without enough stations, so the scheduler raises job_failed`, async () => {
-    const fetchSpy = mockStations(1);
-    const ingest = createTransitIngestion(createCache(), db);
+  it('neither throws nor writes over many runs in a row without a check: the stale-source watch reports it', async () => {
+    mockStations(1);
+    const cache = createCache();
+    cache.set('berlin:transit:alerts', [OLD_ALERT], 1200);
+    const before = cache.getWithMeta<TransitAlert[]>('berlin:transit:alerts')!;
+    const ingest = createTransitIngestion(cache, db);
 
-    for (let run = 1; run < MISSED_CHECKS_BEFORE_FAILURE; run++) {
+    for (let run = 1; run <= 8; run++) {
       expect(await runCatching(ingest)).toBeNull();
     }
-    const err = await runCatching(ingest);
-    expect(err).toBeInstanceOf(Error);
-    expect((err as Error).name).toBe('TransitCoverageError');
-    expect((err as Error).message).toContain('berlin');
-    // Each further run without a check fails too
-    expect(await runCatching(ingest)).toBeInstanceOf(Error);
 
-    // One run with enough stations ends the streak
-    fetchSpy.mockRestore();
-    mockStations(12);
-    expect(await runCatching(ingest)).toBeNull();
-    mockStations(0);
-    expect(await runCatching(ingest)).toBeNull();
-  });
-
-  it('counts runs in which every station failed towards the streak', async () => {
-    mockStations(0);
-    const ingest = createTransitIngestion(createCache(), db);
-
-    for (let run = 1; run < MISSED_CHECKS_BEFORE_FAILURE; run++) {
-      expect(await runCatching(ingest)).toBeNull();
-    }
-    expect(await runCatching(ingest)).toBeInstanceOf(Error);
+    expect(cache.getWithMeta('berlin:transit:alerts')).toEqual(before);
+    expect(saveTransitAlerts).not.toHaveBeenCalled();
   });
 });
 
@@ -466,21 +449,24 @@ describe('ingest-transit for Hamburg (Geofox)', () => {
     expect(cache.get('hamburg:transit:alerts')).toBeNull();
   });
 
-  it(`throws from the ${MISSED_CHECKS_BEFORE_FAILURE}th failed or unreachable call in a row`, async () => {
+  it('neither throws nor writes over many failed or unreachable calls in a row', async () => {
     vi.stubEnv('GEOFOX_USER', 'example-user');
     vi.stubEnv('GEOFOX_PASSWORD', 'test-password');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(saveTransitAlerts).mockClear();
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response(JSON.stringify({ returnCode: 'ERROR_TEXT' }), { status: 401 }))
       .mockRejectedValue(new Error('socket hang up'));
 
-    const ingest = createTransitIngestion(createCache());
-    for (let run = 1; run < MISSED_CHECKS_BEFORE_FAILURE; run++) {
+    const cache = createCache();
+    const ingest = createTransitIngestion(cache, {} as Db);
+    for (let run = 1; run <= 8; run++) {
       await expect(ingest()).resolves.toBeUndefined();
     }
-    await expect(ingest()).rejects.toThrow(/hamburg/);
-    expect(fetchSpy).toHaveBeenCalledTimes(MISSED_CHECKS_BEFORE_FAILURE);
+    expect(fetchSpy).toHaveBeenCalledTimes(8);
+    expect(cache.get('hamburg:transit:alerts')).toBeNull();
+    expect(saveTransitAlerts).not.toHaveBeenCalled();
   });
 });
 
