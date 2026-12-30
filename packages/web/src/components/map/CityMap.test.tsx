@@ -135,7 +135,10 @@ describe('CityMap', () => {
       act(() => useTheme.setState({ theme: 'dark' }));
 
       expect(await screen.findByText('Map unavailable')).toBeTruthy();
-      expect(map.remove).toHaveBeenCalled();
+      // The fallback is in the DOM once React commits it; the old map goes in
+      // the unmount cleanup, a passive effect React runs in a later task. Wait
+      // for it rather than assume it ran before findByText resolved.
+      await waitFor(() => expect(map.remove).toHaveBeenCalled());
     });
   });
 

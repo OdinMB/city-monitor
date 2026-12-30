@@ -45,8 +45,23 @@ describe('App city switch', () => {
   // The map is lazy-loaded with every map layer module behind it. Transforming
   // that graph cold takes longer than waitFor's one second, so load it up front
   // and let the assertions time the switch, not the first import.
+  // The first mount of the whole dashboard in a worker is cold as well (about
+  // twice a later one), and the first test mounts it twice: on a machine
+  // running several suites at once that overran the 5 s test timeout. One
+  // mount here, under the hook's own budget, takes that cost out of the tests.
   beforeAll(async () => {
     await import('./components/map/CityMap.js');
+    vi.mocked(loadStyle).mockResolvedValue(STYLE);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('null'));
+    vi.stubGlobal('Path2D', vi.fn());
+    try {
+      render(<MemoryRouter initialEntries={['/berlin']}><App /></MemoryRouter>);
+      await waitFor(() => expect(MapMock).toHaveBeenCalled(), { timeout: 20_000 });
+    } finally {
+      cleanup();
+      fetchSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   }, 30_000);
 
   beforeEach(() => {

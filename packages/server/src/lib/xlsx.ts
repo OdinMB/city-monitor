@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import ExcelJS from 'exceljs';
-import { listZipEntries, openZipEntry } from './zip.js';
+import { listZipEntries, openZipEntry, type ZipEntry } from './zip.js';
 
 /** The rows of the sheets `readSheets` kept, by sheet name, and every sheet's name in workbook order. */
 export interface WorkbookSheets {
@@ -23,33 +23,39 @@ export async function readSheets(
   want: (name: string, index: number) => boolean,
 ): Promise<WorkbookSheets> {
   const buf = bytes instanceof Uint8Array ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) : Buffer.from(bytes);
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from([buf]), {
+  // The reader's own input is never read: see `primeReader` and the loop below.
+  const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from([]), {
     sharedStrings: 'cache',
     hyperlinks: 'ignore',
     // Styles tell date cells from numbers, as a loaded workbook does
     styles: 'cache',
     worksheets: 'emit',
     entries: 'ignore',
-  });
-  await primeReader(reader as unknown as ReaderInternals, buf);
+  }) as unknown as ReaderInternals;
+  const entries = listZipEntries(buf);
+  await primeReader(reader, buf, entries);
   const names: string[] = [];
   const sheets = new Map<string, unknown[][]>();
-  let paths: Map<string, string> | undefined;
-  for await (const ws of reader) {
-    const name = (ws as unknown as { name?: string }).name ?? `Sheet${names.length + 1}`;
-    const keep = want(name, names.length);
-    names.push(name);
-    const rows: unknown[][] = [];
-    // Every sheet's rows have to be read to reach the next sheet; unwanted ones are dropped
-    for await (const row of ws as unknown as AsyncIterable<ExcelJS.Row>) {
+  // Each sheet is read straight out of the archive, in archive order, rather
+  // than through the reader's own unzip stream (`for await (const ws of
+  // reader)`): under load that stream now and then ended after the first
+  // sheet, so a workbook lost its later sheets without an error.
+  for (const entry of entries) {
+    const sheetNo = /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(entry.name)?.[1];
+    if (!sheetNo) continue;
+    // Opened only once iterated, so an unwanted sheet is never inflated
+    const contents = { [Symbol.asyncIterator]: () => openZipEntry(buf, entry)[Symbol.asyncIterator]() };
+    for (const { value: ws } of reader._parseWorksheet(contents, sheetNo)) {
+      const name = ws.name ?? `Sheet${names.length + 1}`;
+      const keep = want(name, names.length);
+      names.push(name);
       if (!keep) continue;
-      // ExcelJS row.values is 1-indexed (index 0 is undefined)
-      rows[row.number - 1] = (row.values as unknown[]).slice(1);
-    }
-    if (keep) {
-      paths ??= await sheetPaths(buf);
-      const path = paths.get(name);
-      if (path) fillMerges(rows, await mergeRanges(buf, path));
+      const rows: unknown[][] = [];
+      for await (const row of ws as unknown as AsyncIterable<ExcelJS.Row>) {
+        // ExcelJS row.values is 1-indexed (index 0 is undefined)
+        rows[row.number - 1] = (row.values as unknown[]).slice(1);
+      }
+      fillMerges(rows, await mergeRanges(buf, entry));
       for (let i = 0; i < rows.length; i++) rows[i] ??= [];
       sheets.set(name, rows);
     }
@@ -57,25 +63,25 @@ export async function readSheets(
   return { names, sheets };
 }
 
-/** The parts of ExcelJS 4.4's WorkbookReader that `primeReader` calls. */
+/** The parts of ExcelJS 4.4's WorkbookReader that `readSheets` calls. */
 interface ReaderInternals {
   sharedStrings?: unknown[];
   _parseRels(entry: Readable): Promise<void>;
   _parseWorkbook(entry: Readable): Promise<void>;
   _parseStyles(entry: Readable): Promise<void>;
   _parseSharedStrings(entry: Readable): AsyncGenerator<unknown>;
+  /** Yields one WorksheetReader (named from the workbook and its relationships) when worksheets are 'emit'. */
+  _parseWorksheet(contents: AsyncIterable<unknown>, sheetNo: string): Generator<{ value: { name?: string } }>;
 }
 
 /**
- * Reads the workbook's sheet list, styles and shared strings into the reader
- * before it streams the archive. The reader expects them ahead of the sheets
- * in the ZIP; when a file stores them later (ExcelJS's own writer does), it
- * spills each sheet to a temporary file, or fails to name the sheets. The
- * archive is in memory anyway, so the parts are read out of order here; the
- * reader parses them again when it meets them, to the same result.
+ * Reads the workbook's relationships, sheet list, styles and shared strings
+ * into the reader, which the worksheet readers need to name the sheets and
+ * read their cells. They are read out of the archive directly, whatever
+ * order the ZIP stores them in (ExcelJS's own writer puts them after the
+ * sheets); the archive is in memory anyway.
  */
-async function primeReader(reader: ReaderInternals, buf: Buffer): Promise<void> {
-  const entries = listZipEntries(buf);
+async function primeReader(reader: ReaderInternals, buf: Buffer, entries: ZipEntry[]): Promise<void> {
   const open = (path: string) => {
     const entry = entries.find((e) => e.name === path);
     return entry ? openZipEntry(buf, entry) : null;
@@ -94,50 +100,13 @@ async function primeReader(reader: ReaderInternals, buf: Buffer): Promise<void> 
   }
 }
 
-async function entryText(buf: Buffer, path: string): Promise<string | null> {
-  const entry = listZipEntries(buf).find((e) => e.name === path);
-  if (!entry) return null;
-  const chunks: Buffer[] = [];
-  for await (const chunk of openZipEntry(buf, entry)) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks).toString('utf8');
-}
-
-const unescapeXml = (s: string) =>
-  s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-
-/**
- * Each sheet's XML file in the archive by sheet name, from xl/workbook.xml
- * and its relationships. The file number is not the sheet id: Berlin's
- * population file keeps sheet "T2" (id 61) in sheet6.xml.
- */
-async function sheetPaths(buf: Buffer): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  const [workbook, rels] = await Promise.all([entryText(buf, 'xl/workbook.xml'), entryText(buf, 'xl/_rels/workbook.xml.rels')]);
-  if (!workbook || !rels) return out;
-  const targets = new Map<string, string>();
-  for (const m of rels.matchAll(/<(?:\w+:)?Relationship\b[^>]*>/g)) {
-    const id = /\bId="([^"]+)"/.exec(m[0])?.[1];
-    const target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
-    if (id && target) targets.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`);
-  }
-  for (const m of workbook.matchAll(/<(?:\w+:)?sheet\b[^>]*>/g)) {
-    const name = /\bname="([^"]*)"/.exec(m[0])?.[1];
-    const rid = /\br:id="([^"]+)"/.exec(m[0])?.[1];
-    const path = rid ? targets.get(rid) : undefined;
-    if (name !== undefined && path) out.set(unescapeXml(name), path);
-  }
-  return out;
-}
-
 /**
  * The merged ranges ("A1:F1") of one sheet, scanned from its XML in the
  * archive. The stream reader skips `<mergeCells>`, which follow the rows, but
  * the parsers expect a merged range's value in each of its cells, as a loaded
  * workbook gives it (a header spanning columns, for one).
  */
-async function mergeRanges(buf: Buffer, path: string): Promise<string[]> {
-  const entry = listZipEntries(buf).find((e) => e.name === path);
-  if (!entry) return [];
+async function mergeRanges(buf: Buffer, entry: ZipEntry): Promise<string[]> {
   const refs: string[] = [];
   let tail = '';
   for await (const chunk of openZipEntry(buf, entry)) {

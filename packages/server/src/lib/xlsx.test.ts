@@ -22,6 +22,19 @@ describe('readSheets', () => {
     expect(sheets.get('Data')).toEqual([['Header', 'Header', 'Header'], [], ['Mitte', 42]]);
   });
 
+  // Berlin's population workbook: a wanted key sheet ahead of the wanted data
+  // sheet. Read through ExcelJS's own unzip stream, the later sheet now and
+  // then went missing under load (about 1 read in 2,000 on a busy machine).
+  it('keeps every wanted sheet when the first one is wanted too, on every read', async () => {
+    const bytes = await workbookBytes();
+    for (let i = 0; i < 50; i++) {
+      const { names, sheets } = await readSheets(bytes, () => true);
+      expect(names).toEqual(['Intro', 'Data']);
+      expect(sheets.get('Intro')).toEqual([['not wanted']]);
+      expect(sheets.get('Data')).toEqual([['Header', 'Header', 'Header'], [], ['Mitte', 42]]);
+    }
+  });
+
   it('picks a sheet by position', async () => {
     const { sheets } = await readSheets(await workbookBytes(), (_name, index) => index === 0);
     expect(sheets.get('Intro')).toEqual([['not wanted']]);
