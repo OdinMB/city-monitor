@@ -97,7 +97,7 @@ async function loadSnapshotHistory(
   cityId: string,
   type: SnapshotType,
   sinceDays: number,
-): Promise<Array<{ data: unknown; fetchedAt: Date }>> {
+): Promise<SnapshotHistoryRow[]> {
   const since = new Date(Date.now() - sinceDays * 86_400_000);
   return db
     .select({ data: snapshots.data, fetchedAt: snapshots.fetchedAt })
@@ -642,6 +642,9 @@ export async function loadAllGeocodeLookups(db: Db): Promise<(GeocodeLookupRow &
 
 /* ── Historical time-series queries ─────────────────────────────── */
 
+/** Snapshot rows of one type, oldest first, as the history readers get them. */
+export type SnapshotHistoryRow = { data: unknown; fetchedAt: Date };
+
 /**
  * Load temperature history from weather snapshots.
  * Returns one point per snapshot (each cron run = ~30min resolution).
@@ -651,8 +654,11 @@ export async function loadWeatherHistory(
   cityId: string,
   sinceDays: number,
 ): Promise<HistoryPoint[]> {
-  const rows = await loadSnapshotHistory(db, cityId, 'open-meteo', sinceDays);
+  return weatherHistoryPoints(await loadSnapshotHistory(db, cityId, 'open-meteo', sinceDays));
+}
 
+/** One point per weather snapshot: its current temperature. */
+export function weatherHistoryPoints(rows: SnapshotHistoryRow[]): HistoryPoint[] {
   return rows
     .map((r) => {
       const d = r.data as { current?: { temp?: number } } | null;
@@ -672,8 +678,11 @@ export async function loadWaterLevelHistory(
   cityId: string,
   sinceDays: number,
 ): Promise<HistoryPoint[]> {
-  const rows = await loadSnapshotHistory(db, cityId, 'pegelonline', sinceDays);
+  return waterLevelHistoryPoints(await loadSnapshotHistory(db, cityId, 'pegelonline', sinceDays));
+}
 
+/** One point per water-level snapshot: the mean level of its stations. */
+export function waterLevelHistoryPoints(rows: SnapshotHistoryRow[]): HistoryPoint[] {
   return rows
     .map((r) => {
       const d = r.data as { stations?: Array<{ currentLevel?: number }> } | null;
@@ -696,8 +705,11 @@ export async function loadLaborMarketHistory(
   cityId: string,
   sinceDays: number,
 ): Promise<HistoryPoint[]> {
-  const rows = await loadSnapshotHistory(db, cityId, 'ba-labor-market', sinceDays);
+  return laborMarketHistoryPoints(await loadSnapshotHistory(db, cityId, 'ba-labor-market', sinceDays));
+}
 
+/** One point per report month: the newest snapshot's unemployment rate. */
+export function laborMarketHistoryPoints(rows: SnapshotHistoryRow[]): HistoryPoint[] {
   // Deduplicate by reportMonth — keep latest snapshot per month
   const byMonth = new Map<string, HistoryPoint>();
   for (const r of rows) {

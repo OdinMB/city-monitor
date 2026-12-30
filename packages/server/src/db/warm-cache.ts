@@ -405,7 +405,8 @@ function freshnessQuery(spec: FreshnessSpec): SQL {
     : sql`SELECT EXTRACT(EPOCH FROM ${ts}) AS epoch FROM ${table}${where} ORDER BY ${ts} DESC LIMIT 1`;
 }
 
-function buildDigestFromItems(items: import('./writes.js').PersistedNewsItem[]): NewsDigest {
+/** The news digest the feed job would cache, from stored items (newest first). */
+export function buildDigestFromItems(items: import('./writes.js').PersistedNewsItem[]): NewsDigest {
   // Sort by tier (asc), importance (desc), publishedAt (desc) — same as ingest-feeds
   const sorted = [...items].sort((a, b) => {
     if (a.tier !== b.tier) return a.tier - b.tier;

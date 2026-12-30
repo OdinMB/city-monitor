@@ -16,7 +16,7 @@
 8. Mount routers under `/api` with per-route Cache-Control headers
 9. Return `{ app, cache, db, scheduler }`
 
-Entry point (`index.ts`) calls `createApp()` and listens on `PORT` (default 3001). `dev-synthetic.ts` is the dev-only entry for `npm run dev:synthetic`; production never loads it.
+Entry point (`index.ts`) calls `createApp()` and listens on `PORT` (default 3001). `dev-synthetic.ts` is the dev-only entry for `npm run dev:synthetic`, and `dev-memory.ts` for `npm run dev:memory` (the same data held in memory, no database; [dev-database.md](dev-database.md)); production never loads either.
 
 ### Cache-Control Headers
 
