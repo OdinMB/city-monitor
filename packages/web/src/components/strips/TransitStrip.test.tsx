@@ -168,6 +168,55 @@ describe('TransitStrip disruption rows', () => {
   });
 });
 
+describe('TransitStrip "+N more"', () => {
+  /** Fourteen alerts of the same rank, so the server's order is the tile's. */
+  const MANY: TransitAlert[] = Array.from({ length: 14 }, (_, i) => ({ ...ALERT, id: `m${i}`, message: `Meldung ${i}` }));
+  const rows = (container: HTMLElement) => container.querySelectorAll('button[aria-expanded]');
+  const moreButton = (n: number) => screen.getByRole('button', { name: `+${n} more` });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('expands the tile from the collapsed list', () => {
+    const onExpand = vi.fn();
+    const { container } = render(<TransitStrip onExpand={onExpand} />, { wrapper: createWrapper(MANY) });
+
+    expect(rows(container)).toHaveLength(6);
+    fireEvent.click(moreButton(8));
+    expect(onExpand).toHaveBeenCalledOnce();
+  });
+
+  it('shows the rest of the list in the expanded tile, moving focus to the first row it adds', () => {
+    const onExpand = vi.fn();
+    const { container } = render(<TransitStrip expanded onExpand={onExpand} />, { wrapper: createWrapper(MANY) });
+
+    expect(rows(container)).toHaveLength(12);
+    fireEvent.click(moreButton(2));
+
+    expect(rows(container)).toHaveLength(14);
+    expect(screen.queryByRole('button', { name: /more/ })).toBeNull();
+    expect(document.activeElement).toBe(rowToggle('Meldung 12'));
+    expect(onExpand).not.toHaveBeenCalled();
+  });
+
+  it('goes back to the capped list once the tile is collapsed', () => {
+    const wrapper = createWrapper(MANY);
+    const { container, rerender } = render(<TransitStrip expanded />, { wrapper });
+    fireEvent.click(moreButton(2));
+
+    rerender(<TransitStrip expanded={false} />);
+    expect(rows(container)).toHaveLength(6);
+    rerender(<TransitStrip expanded />);
+    expect(rows(container)).toHaveLength(12);
+  });
+});
+
 describe('TransitStrip all-clear and freshness', () => {
   const MIN = 60_000;
   const NOW = new Date('2026-10-27T06:20:00Z'); // 07:20 in Berlin (CET)

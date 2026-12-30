@@ -48,6 +48,18 @@ describe('Transit API', () => {
     expect(typeof body.fetchedAt).toBe('string');
   });
 
+  it('GET /api/berlin/transit serves a cached empty list with the time of the check', async () => {
+    appContext.cache.set('berlin:transit:alerts', [], 60);
+
+    const res = await fetch(`${baseUrl}/api/berlin/transit`);
+    const body = await res.json();
+    expect(body.data).toEqual([]);
+    expect(typeof body.fetchedAt).toBe('string');
+
+    const boot = await (await fetch(`${baseUrl}/api/berlin/bootstrap`)).json();
+    expect(boot.transit).toEqual({ data: [], fetchedAt: body.fetchedAt });
+  });
+
   it('GET /api/unknown/transit returns 404', async () => {
     const res = await fetch(`${baseUrl}/api/unknown/transit`);
     expect(res.status).toBe(404);

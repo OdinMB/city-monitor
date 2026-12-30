@@ -202,8 +202,8 @@ export async function saveCouncilMeetings(db: Db, cityId: string, meetings: Coun
 // Multi-row/UPSERT tables → now stored as JSONB snapshot arrays
 // ---------------------------------------------------------------------------
 
+/** An empty list is stored too: it says the last run that counted as a check found no disruptions (see ingest-transit.ts). */
 export async function saveTransitAlerts(db: Db, cityId: string, alerts: TransitAlert[]): Promise<void> {
-  if (alerts.length === 0) return;
   await saveSnapshot(db, cityId, 'vbb-disruptions', alerts);
 }
 

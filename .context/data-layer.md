@@ -164,7 +164,7 @@ All route-facing read functions return `DbResult<T>` (`{ data: T; fetchedAt: Dat
 ### Writes (`writes.ts`)
 
 Two write patterns (no transactions, no deletes — retention cron handles cleanup):
-- **Unified snapshots** (22 data sources): Internal `saveSnapshot(db, cityId, type, data)` inserts one JSONB row per ingestion. Named wrappers preserve original signatures. Transit, air quality, NINA, and political data now store arrays/objects as JSONB instead of multi-row batches. `saveTransitAlerts` and `saveAirQualityGrid` skip an empty list; `saveNinaWarnings` stores it, so a run that found no warnings replaces the last list ([events-safety.md](events-safety.md#ended-warnings-and-found-nothing-vs-failed)).
+- **Unified snapshots** (22 data sources): Internal `saveSnapshot(db, cityId, type, data)` inserts one JSONB row per ingestion. Named wrappers preserve original signatures. Transit, air quality, NINA, and political data now store arrays/objects as JSONB instead of multi-row batches. `saveAirQualityGrid` skips an empty list; `saveNinaWarnings` and `saveTransitAlerts` store it, so a run that found nothing replaces the last list ([events-safety.md](events-safety.md#ended-warnings-and-found-nothing-vs-failed), [transit.md](transit.md#found-nothing-vs-too-few-stations)).
 - **Hash-keyed tables** (news, events, safety): UPSERT via `onConflictDoUpdate` on (cityId, hash). Refreshes assessment fields, description and fetchedAt on conflict. News items from a `storeText: false` feed reach `saveNewsItems` without their description (`ingest-feeds.ts`), so the refresh also clears one stored before the flag was set.
 - **AI summaries**: Plain INSERT.
 

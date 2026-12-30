@@ -66,9 +66,10 @@ describe('DB writes', () => {
     expect(values).toHaveBeenCalledOnce();
   });
 
-  it('saveTransitAlerts skips insert when alerts array is empty', async () => {
+  it('saveTransitAlerts stores an empty list too: the run checked and found no disruptions', async () => {
     await saveTransitAlerts(db, 'berlin', []);
-    expect(insert).not.toHaveBeenCalled();
+    expect(insert).toHaveBeenCalledOnce();
+    expect(values.mock.calls[0]![0].data).toEqual([]);
   });
 
   it('saveNinaWarnings inserts the warnings as one snapshot row', async () => {
