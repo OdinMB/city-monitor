@@ -117,7 +117,7 @@ npm run lint
 npm test
 ```
 
-`npm test` builds `shared`, then runs both packages' Vitest suites (about 1,000 web and 830 server tests) through Turborepo. To run one test file, give Turborepo the package and the path from the package's folder:
+`npm test` builds `shared`, then runs both packages' Vitest suites (a few thousand tests between them) through Turborepo, and exits non-zero if any test fails. To run one test file, give Turborepo the package and the path from the package's folder:
 
 ```bash
 npx turbo run test --filter=@city-monitor/web -- src/components/strips/NewsStrip.test.tsx

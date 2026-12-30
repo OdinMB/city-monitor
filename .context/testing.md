@@ -22,6 +22,8 @@ npx turbo run test --filter=@city-monitor/web -- src/components/strips/NewsStrip
 npx turbo run test --filter=@city-monitor/server -- src/lib/parse-history.test.ts
 ```
 
+A failing test makes `npm test` (`turbo test`) exit non-zero, and turbo stops at the first package whose tests fail; add `--continue` to see both packages' failures in one run. Read the exit code itself: piped into `tail` or `grep`, a shell reports the pipe's last command, and turbo's "Tasks: N successful" counts packages, not tests.
+
 **Never run `npx vitest` from the monorepo root** — it resolves the wrong vitest config and setup files. Always either:
 1. Use `npx turbo run test --filter=<package>`, or
 2. Run `npx vitest run` from within the package directory itself
@@ -56,4 +58,8 @@ The guarded browser run under `harness/` has its own `node:test` suite, outside 
 - No snapshot tests — prefer explicit assertions
 - A mock that code calls with `new` (a class such as `ResizeObserver` or maplibre's `Map`) needs a `function` or `class` implementation: Vitest 4 throws "is not a constructor" for an arrow
 - `vi.restoreAllMocks()` only restores `vi.spyOn` spies since Vitest 4; it no longer clears `vi.fn()` mocks from `vi.mock` factories. Add `vi.resetAllMocks()` (or `clearAllMocks`) where a test counts calls on those
+- `mockClear()` keeps a mock's queued `mockResolvedValueOnce` values: one a failing test left unused answers the next test's call and fails that test too. Reset such mocks with `mockReset()` and set their default again in `beforeEach` (`ingest-population.test.ts` does)
+- A test that fails only in a loaded full run is not always the test's fault: the population tests' rare failure was `readSheets` losing a sheet under load (see [server.md](server.md), "XLSX is read as a stream"). Stress the code under the full suite before reaching for a timeout
+- An unmount's cleanup is a passive effect, which React runs in a task after it commits the new DOM. When an error boundary swaps a component for its fallback, `findByText` on the fallback can resolve before the old component's cleanup has run, so assert on the cleanup (a `remove()` call, say) inside `waitFor`.
+- A test that mounts the whole `App` pays for the first, cold mount in its worker, about twice a later one. `App.city-switch.test.tsx` mounts the dashboard once in `beforeAll` (with the hook's own 30 s budget) so its first test doesn't overrun the 5 s timeout on a machine running several suites at once.
 - Import the module under test statically, at the top of the file. Vitest's 5 s per-test timeout covers the test body but not file collection, so an `await import('./module.js')` inside a test makes the first test pay for loading the module graph (Drizzle, the DB schema, city configs), and on a busy machine that overran the timeout. Use a dynamic import only after `vi.resetModules()`, when a test needs a fresh module instance.

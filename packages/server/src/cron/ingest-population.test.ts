@@ -12,6 +12,12 @@ import { createPopulationIngestion, POPULATION_TTL_SECONDS } from './ingest-popu
 
 const mockSavePopulation = vi.fn().mockResolvedValue(undefined);
 const mockLoadPopulationSummary = vi.fn().mockResolvedValue(null);
+// mockReset, not mockClear: a once-value a failing test left unused would
+// otherwise answer the next test's read and fail that test too.
+function resetDbMocks() {
+  mockSavePopulation.mockReset().mockResolvedValue(undefined);
+  mockLoadPopulationSummary.mockReset().mockResolvedValue(null);
+}
 vi.mock('../db/writes.js', () => ({
   savePopulation: (...args: unknown[]) => mockSavePopulation(...args),
 }));
@@ -139,8 +145,7 @@ describe('ingest-population', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    mockSavePopulation.mockClear();
-    mockLoadPopulationSummary.mockClear();
+    resetDbMocks();
     vi.stubEnv('ACTIVE_CITIES', 'berlin');
   });
 
@@ -401,8 +406,7 @@ describe('ingest-population for Köln, Hamburg and München', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    mockSavePopulation.mockClear();
-    mockLoadPopulationSummary.mockClear();
+    resetDbMocks();
   });
 
   afterEach(() => {
