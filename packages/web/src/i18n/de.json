@@ -112,7 +112,7 @@
       "tomorrow": "Morgen",
       "dwdForecast": "DWD-Vorhersage",
       "precip": "Niederschlag",
-      "empty": "Keine Wetterdaten",
+      "empty": "Keine aktuellen Wetterdaten",
       "code": {
         "0": "Klar",
         "1": "Überwiegend klar",
@@ -181,6 +181,7 @@
     },
     "airQuality": {
       "title": "Luftqualit\u00e4t",
+      "empty": "Keine Luftqualitätsdaten",
       "aqi": "AQI",
       "trend": "24h Verlauf",
       "level": {

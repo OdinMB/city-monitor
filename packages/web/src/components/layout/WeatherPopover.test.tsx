@@ -78,10 +78,10 @@ describe('WeatherPopover follows the UI language', () => {
   });
 
   it.each([
-    ['en', 'No weather data'],
-    ['de', 'Keine Wetterdaten'],
-    ['tr', 'Hava durumu verisi yok'],
-    ['ar', 'لا تتوفر بيانات الطقس'],
+    ['en', 'No current weather data'],
+    ['de', 'Keine aktuellen Wetterdaten'],
+    ['tr', 'Güncel hava durumu verisi yok'],
+    ['ar', 'لا تتوفر بيانات الطقس الحالية'],
   ])('says so when there is no weather data (%s)', async (lang, text) => {
     await i18n.changeLanguage(lang);
     render(<WeatherPopover />);
@@ -113,6 +113,20 @@ describe('WeatherPopover warnings', () => {
     expect(row.textContent).toBe(
       'Extreme weather warningUntil tomorrow, 06:00Amtliche WARNUNG vor STURMBÖENSource: Deutscher Wetterdienst (DWD)',
     );
+  });
+
+  it('shows the warnings and the forecast it has without current conditions', () => {
+    weather = {
+      current: null,
+      hourly: hourlyFrom('2026-07-15T21:00', 30),
+      daily: dailyFrom('2026-07-15', 3),
+      alerts: [{ headline: 'Amtliche WARNUNG vor STURMBÖEN', severity: 'extreme', description: '', validUntil: '' }],
+    } as unknown as WeatherData;
+    render(<WeatherPopover />);
+    expect(screen.getByText('Amtliche WARNUNG vor STURMBÖEN')).toBeTruthy();
+    expect(screen.getByText('No current weather data')).toBeTruthy();
+    expect(hourLabels()).toHaveLength(12);
+    expect(dayLabels(3)).toEqual(['Today', 'Tmrw', 'Fri']);
   });
 });
 

@@ -21,9 +21,10 @@ vi.mock('../../hooks/useCityConfig.js', () => ({
 }));
 
 let weather: WeatherData;
+let fetchedAt: string | null = null;
 
 vi.mock('../../hooks/useWeather.js', () => ({
-  useWeather: () => ({ data: weather, fetchedAt: null, isLoading: false, isError: false, refetch: vi.fn() }),
+  useWeather: () => ({ data: weather, fetchedAt, isLoading: false, isError: false, refetch: vi.fn() }),
 }));
 
 function weatherWith(dwdUv?: DwdUvForecast): WeatherData {
@@ -200,6 +201,75 @@ describe('WeatherStrip condition', () => {
     weather = weatherWith();
     render(<WeatherStrip expanded={false} />);
     expect(screen.getByText(name)).toBeTruthy();
+  });
+});
+
+/**
+ * The API answers `current: null` when it has no stored weather, and a stored
+ * answer may lack current conditions while it still carries DWD warnings.
+ */
+describe('WeatherStrip without current conditions', () => {
+  const NO_CURRENT = { current: null, hourly: [], daily: [], alerts: [] } as unknown as WeatherData;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-15T09:30:00Z'));
+  });
+
+  afterEach(async () => {
+    cleanup();
+    fetchedAt = null;
+    vi.useRealTimers();
+    await i18n.changeLanguage('en');
+  });
+
+  it.each([
+    ['en', 'No current weather data'],
+    ['de', 'Keine aktuellen Wetterdaten'],
+    ['tr', 'Güncel hava durumu verisi yok'],
+    ['ar', 'لا تتوفر بيانات الطقس الحالية'],
+  ])('says so instead of staying blank (%s)', async (lang, text) => {
+    await i18n.changeLanguage(lang);
+    weather = NO_CURRENT;
+    for (const expanded of [false, true]) {
+      render(<WeatherStrip expanded={expanded} />);
+      expect(screen.getByText(text)).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('keeps the update time in the footer when it is known', () => {
+    weather = NO_CURRENT;
+    fetchedAt = '2026-07-15T09:00:00Z';
+    render(<WeatherStrip expanded={false} />);
+    expect(screen.getByText('Updated 30 min ago')).toBeTruthy();
+  });
+
+  it('shows no footer when the update time is unknown', () => {
+    weather = NO_CURRENT;
+    render(<WeatherStrip expanded={false} />);
+    expect(screen.queryByText(/^Updated/)).toBeNull();
+  });
+
+  it('still shows the DWD warnings in force, collapsed or not', () => {
+    weather = {
+      ...NO_CURRENT,
+      alerts: [{ headline: 'Amtliche WARNUNG vor STURMBÖEN', severity: 'moderate', description: '', validUntil: '' }],
+    };
+    for (const expanded of [false, true]) {
+      render(<WeatherStrip expanded={expanded} />);
+      expect(screen.getByText('Amtliche WARNUNG vor STURMBÖEN')).toBeTruthy();
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+      expect(screen.getByText('No current weather data')).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('shows the forecast it has when expanded', () => {
+    weather = { ...NO_CURRENT, hourly: hourlyFrom('2026-07-15T08:00', 30), daily: dailyFrom('2026-07-15', 7) };
+    render(<WeatherStrip expanded />);
+    expect(hourLabels()).toHaveLength(7);
+    expect(dayLabels()).toHaveLength(6);
   });
 });
 

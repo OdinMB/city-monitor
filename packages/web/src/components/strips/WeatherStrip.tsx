@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { CurrentWeather, DwdUvForecast } from '@city-monitor/shared';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useWeather } from '../../hooks/useWeather.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
@@ -47,6 +48,37 @@ const DAILY_COUNT = 7;
 
 const FRESH_MAX_AGE = staleAfter('weather');
 
+/** Current conditions: temperature and sky side by side, the details below. */
+function CurrentConditions({ current, uv }: { current: CurrentWeather; uv: DwdUvForecast | undefined }) {
+  const { t } = useTranslation();
+  const weatherInfo = getWeatherInfo(current.weatherCode);
+  return (
+    <>
+      <div className="flex items-center justify-center gap-4">
+        <div className="flex flex-col items-center">
+          <div className="text-3xl font-bold text-gray-900 dark:text-gray-100 leading-tight">
+            {formatDegrees(Math.round(current.temp))}
+          </div>
+          <div className="text-xs text-muted mt-1">
+            {t('panel.weather.feelsLike')} {formatDegrees(Math.round(current.feelsLike))}
+          </div>
+        </div>
+        <div className="flex flex-col items-center">
+          <div className="text-3xl leading-tight">{weatherInfo.icon}</div>
+          <div className="text-xs text-muted mt-1">{t(weatherInfo.labelKey)}</div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-muted mt-2">
+        <span>{t('panel.weather.humidity')} {formatPercent(current.humidity)}</span>
+        <span>{t('panel.weather.wind')} {withUnit(formatDecimal(Math.round(current.windSpeed)), 'km/h')}</span>
+        {current.precipitation > 0 && <span>{withUnit(formatDecimal(current.precipitation), 'mm')}</span>}
+        <UvIndexToday forecast={uv} />
+      </div>
+    </>
+  );
+}
+
 export function WeatherStrip({ expanded }: { expanded: boolean }) {
   const { id: cityId, timezone } = useCityConfig();
   const { data, fetchedAt, isLoading, isError, refetch } = useWeather(cityId);
@@ -62,10 +94,8 @@ export function WeatherStrip({ expanded }: { expanded: boolean }) {
   if (isLoading) return <Skeleton lines={2} />;
   if (isError) return <StripErrorFallback domain={t('panel.weather.title')} onRetry={refetch} />;
 
-  const current = data?.current;
-  if (!current) return null;
-
-  const weatherInfo = getWeatherInfo(current.weatherCode);
+  // The API answers `current: null` when it has no stored weather
+  const current: CurrentWeather | null = data?.current ?? null;
   const locale = i18n.language;
   const daily = data?.daily ?? [];
   const alerts = data?.alerts ?? [];
@@ -77,28 +107,9 @@ export function WeatherStrip({ expanded }: { expanded: boolean }) {
         <WeatherWarningList alerts={alerts} className="mb-3 text-xs" />
         <HeatReliefHint alerts={alerts} trend={data?.dwdHeatTrend} className="mb-3 text-xs" />
 
-        {/* Current conditions — 2×2 aligned grid */}
-        <div className="flex items-center justify-center gap-4">
-          <div className="flex flex-col items-center">
-            <div className="text-3xl font-bold text-gray-900 dark:text-gray-100 leading-tight">
-              {formatDegrees(Math.round(current.temp))}
-            </div>
-            <div className="text-xs text-muted mt-1">
-              {t('panel.weather.feelsLike')} {formatDegrees(Math.round(current.feelsLike))}
-            </div>
-          </div>
-          <div className="flex flex-col items-center">
-            <div className="text-3xl leading-tight">{weatherInfo.icon}</div>
-            <div className="text-xs text-muted mt-1">{t(weatherInfo.labelKey)}</div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-muted mt-2">
-          <span>{t('panel.weather.humidity')} {formatPercent(current.humidity)}</span>
-          <span>{t('panel.weather.wind')} {withUnit(formatDecimal(Math.round(current.windSpeed)), 'km/h')}</span>
-          {current.precipitation > 0 && <span>{withUnit(formatDecimal(current.precipitation), 'mm')}</span>}
-          <UvIndexToday forecast={data?.dwdUv} />
-        </div>
+        {current
+          ? <CurrentConditions current={current} uv={data?.dwdUv} />
+          : <p className="text-sm text-muted py-2 text-center">{t('panel.weather.empty')}</p>}
       </div>
 
       {/* Expanded: hourly + daily (no section labels, centered) */}
