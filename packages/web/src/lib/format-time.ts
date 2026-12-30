@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { cityDate } from './city-time.js';
 
 const MINUTE = 60;
 const HOUR = 3600;
@@ -23,11 +24,6 @@ export function formatRelativeTimeI18n(isoString: string, t: TFunction): string 
   return t('time.daysAgo', { count: Math.floor(seconds / DAY) });
 }
 
-/** The calendar day ("2026-10-27") of `ms` in `timeZone`. */
-function dayIn(ms: number, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
-}
-
 /**
  * The time of day on the city's clock, 24-hour, in the UI language ("07:12"),
  * whatever time zone the browser is in. A time from another day than `now`
@@ -40,6 +36,6 @@ export function formatClockTime(isoString: string, lang: string, timeZone: strin
   if (isNaN(ms)) return '';
 
   const clock = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone } as const;
-  if (dayIn(ms, timeZone) === dayIn(now, timeZone)) return new Date(ms).toLocaleTimeString(lang, clock);
+  if (cityDate(ms, timeZone) === cityDate(now, timeZone)) return new Date(ms).toLocaleTimeString(lang, clock);
   return new Date(ms).toLocaleString(lang, { day: 'numeric', month: 'short', ...clock });
 }

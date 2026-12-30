@@ -68,3 +68,37 @@ export function formatCityClock(at: Date | number, timeZone: string): string {
   const p = cityParts(at, timeZone);
   return `${p.hour}:${p.minute}`;
 }
+
+/** An instant, or an ISO string that carries its offset ("2026-11-12T19:30:00+01:00"). */
+export type Moment = Date | number | string;
+
+/**
+ * The 24-hour time of day ("10:00") of a moment on the clocks of `timeZone`,
+ * in the UI language (`locale`) and its digits.
+ */
+export function formatCityTime(at: Moment, locale: string, timeZone: string): string {
+  return new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone });
+}
+
+/**
+ * The date of a moment on the calendar of `timeZone`, in the UI language,
+ * with the fields asked for ({ weekday: 'long', day: 'numeric', month: 'long' }).
+ */
+export function formatCityDate(
+  at: Moment,
+  locale: string,
+  timeZone: string,
+  fields: Pick<Intl.DateTimeFormatOptions, 'weekday' | 'day' | 'month' | 'year'>,
+): string {
+  return new Date(at).toLocaleDateString(locale, { ...fields, timeZone });
+}
+
+/**
+ * Whole days from today to the day of `at`, both on the calendar of
+ * `timeZone`: 0 today, 1 tomorrow, -1 yesterday. A day with a clock change
+ * still counts as one.
+ */
+export function cityDaysFromToday(at: Moment, timeZone: string, now: Date | number = Date.now()): number {
+  const midnight = (moment: Date | number) => Date.parse(`${cityDate(moment, timeZone)}T00:00:00Z`);
+  return Math.round((midnight(new Date(at)) - midnight(now)) / 86_400_000);
+}

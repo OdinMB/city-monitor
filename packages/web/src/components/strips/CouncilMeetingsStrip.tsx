@@ -4,6 +4,7 @@ import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useCouncilMeetings } from '../../hooks/useCouncilMeetings.js';
 import { useFreshness } from '../../hooks/useFreshness.js';
 import { staleAfter } from '../../lib/freshness.js';
+import { cityDate, cityDaysFromToday, formatCityDate, formatCityTime } from '../../lib/city-time.js';
 import { safeUrl } from '../../lib/safe-url.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
 import { SourceText } from '../SourceText.js';
@@ -15,32 +16,20 @@ const FRESH_MAX_AGE = staleAfter('councilMeetings');
 
 // ── Helpers ──────────────────────────────────────────────────────
 
-function dayKey(isoDate: string): string {
-  const d = new Date(isoDate);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// Meeting times are shown on the city's clock and grouped by the city's day,
+// whatever time zone the browser is in.
+
+function formatDayHeader(isoDate: string, t: (key: string) => string, locale: string, timeZone: string): string {
+  const days = cityDaysFromToday(isoDate, timeZone);
+  if (days === 0) return t('panel.councilMeetings.today');
+  if (days === 1) return t('panel.councilMeetings.tomorrow');
+  return formatCityDate(isoDate, locale, timeZone, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-function formatDayHeader(isoDate: string, t: (key: string) => string, locale: string): string {
-  const date = new Date(isoDate);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(today.getTime() + 86_400_000);
-  const meetingDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-  if (meetingDay.getTime() === today.getTime()) return t('panel.councilMeetings.today');
-  if (meetingDay.getTime() === tomorrow.getTime()) return t('panel.councilMeetings.tomorrow');
-
-  return date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
-}
-
-function formatTime(isoDate: string, locale: string): string {
-  return new Date(isoDate).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-}
-
-function groupByDay(meetings: CouncilMeeting[]): Array<{ day: string; meetings: CouncilMeeting[] }> {
+function groupByDay(meetings: CouncilMeeting[], timeZone: string): Array<{ day: string; meetings: CouncilMeeting[] }> {
   const groups: Map<string, CouncilMeeting[]> = new Map();
   for (const m of meetings) {
-    const key = dayKey(m.start);
+    const key = cityDate(new Date(m.start), timeZone);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(m);
   }
@@ -52,7 +41,7 @@ const PARLIAMENT_KEY = 'parliament';
 
 // ── Meeting row ─────────────────────────────────────────────────
 
-function MeetingRow({ meeting, t, locale, cityId }: { meeting: CouncilMeeting; t: (key: string, opts?: Record<string, unknown>) => string; locale: string; cityId: string }) {
+function MeetingRow({ meeting, t, locale, cityId, timeZone }: { meeting: CouncilMeeting; t: (key: string, opts?: Record<string, unknown>) => string; locale: string; cityId: string; timeZone: string }) {
   const isBvv = meeting.source === 'bvv';
   // A city's own names for its bodies (`parliament_koeln`), else Berlin's
   const sourceBadge = isBvv
@@ -69,7 +58,7 @@ function MeetingRow({ meeting, t, locale, cityId }: { meeting: CouncilMeeting; t
               {sourceBadge}
             </span>
             <span className="text-xs text-muted tabular-nums">
-              {formatTime(meeting.start, locale)}
+              {formatCityTime(meeting.start, locale, timeZone)}
             </span>
           </div>
           {/* The German committee and room keep their own direction in Arabic,
@@ -112,7 +101,7 @@ function MeetingRow({ meeting, t, locale, cityId }: { meeting: CouncilMeeting; t
 // ── Main strip ──────────────────────────────────────────────────
 
 export function CouncilMeetingsStrip() {
-  const { id: cityId } = useCityConfig();
+  const { id: cityId, timezone } = useCityConfig();
   const { data, fetchedAt, isLoading, isError, refetch } = useCouncilMeetings(cityId);
   const { t, i18n } = useTranslation();
   const { isStale, agoText } = useFreshness(fetchedAt, FRESH_MAX_AGE);
@@ -137,7 +126,7 @@ export function CouncilMeetingsStrip() {
   if (isError) return <StripErrorFallback domain={t('panel.councilMeetings.title')} onRetry={refetch} />;
   if (!allMeetings.length) return <p className="text-sm text-muted py-2 text-center">{t('panel.councilMeetings.empty')}</p>;
 
-  const dayGroups = groupByDay(filtered);
+  const dayGroups = groupByDay(filtered, timezone);
 
   return (
     <>
@@ -164,13 +153,13 @@ export function CouncilMeetingsStrip() {
             <div key={group.day}>
               <div className="sticky top-0 z-10 bg-white/95 dark:bg-gray-900/95 backdrop-blur-sm px-1 py-1.5 border-b border-gray-200 dark:border-gray-700">
                 <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wide">
-                  {formatDayHeader(group.meetings[0].start, t, i18n.language)}
+                  {formatDayHeader(group.meetings[0].start, t, i18n.language, timezone)}
                 </span>
                 <span className="text-[10px] text-muted ms-2">{group.meetings.length}</span>
               </div>
               <div className="divide-y divide-gray-100 dark:divide-gray-800">
                 {group.meetings.map((meeting) => (
-                  <MeetingRow key={meeting.id} meeting={meeting} t={t} locale={i18n.language} cityId={cityId} />
+                  <MeetingRow key={meeting.id} meeting={meeting} t={t} locale={i18n.language} cityId={cityId} timeZone={timezone} />
                 ))}
               </div>
             </div>

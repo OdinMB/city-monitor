@@ -7,6 +7,7 @@ import { useFreshness } from '../../hooks/useFreshness.js';
 import { staleAfter } from '../../lib/freshness.js';
 import { safeUrl } from '../../lib/safe-url.js';
 import { forwardArrow } from '../../lib/bidi.js';
+import { formatCityDate, formatCityTime } from '../../lib/city-time.js';
 import { StripErrorFallback } from '../ErrorFallback.js';
 import { SourceText } from '../SourceText.js';
 import { Skeleton } from '../layout/Skeleton.js';
@@ -50,13 +51,15 @@ export const HHT_REPORT_URL = 'mailto:veranstaltungsdatenbank@hamburg-tourismus.
  * offset ("2030-05-11T20:00:00") or, once stored, marked UTC; both are read as
  * UTC and shown in UTC, so the browser's own time zone never shifts them.
  */
+const WALL_CLOCK_ZONE = 'UTC';
+
 function wallTime(dateStr: string): Date {
   return new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(dateStr) ? dateStr : `${dateStr}Z`);
 }
 
 function formatEventTime(dateStr: string, lang: string): string {
   try {
-    return wallTime(dateStr).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' });
+    return formatCityTime(wallTime(dateStr), lang, WALL_CLOCK_ZONE);
   } catch {
     return dateStr;
   }
@@ -64,7 +67,7 @@ function formatEventTime(dateStr: string, lang: string): string {
 
 function formatEventDay(dateStr: string, lang: string): string {
   try {
-    return wallTime(dateStr).toLocaleDateString(lang, { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+    return formatCityDate(wallTime(dateStr), lang, WALL_CLOCK_ZONE, { weekday: 'short', day: 'numeric' });
   } catch {
     return '';
   }
