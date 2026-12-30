@@ -1,16 +1,15 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { compile } from 'tailwindcss';
+import { join } from 'node:path';
+import { SRC_DIR, buildCss, paint, parseRules, type Rule } from './test-fixtures/stylesheet.js';
 
 /**
  * Colour roles (globals.css): a tile says `text-link`, `bg-signal-good` or
  * `badge-good`, and each role's light and dark colour is set once. jsdom
  * applies no stylesheet, so this compiles globals.css with Tailwind, follows
  * each role's var() chain to the value it ends at, in the light theme and under
- * `.dark`, and compares it with what the classes the role replaced paint.
+ * `.dark`, and compares it with the palette colour it is meant to be.
+ * text-contrast.test.ts checks that each text colour is legible.
  */
 
 // A colour as tiles wrote it before the role: a palette colour as in a class
@@ -23,16 +22,23 @@ type Colour = string;
 // role's colour is a change here and in globals.css, nowhere else.
 const ROLES: Record<string, [Colour, Colour]> = {
   link: ['blue-600', 'blue-400'],
-  positive: ['green-500', 'green-400'],
-  negative: ['red-500', 'red-400'],
+  positive: ['green-700', 'green-400'],
+  negative: ['red-600', 'red-400'],
   warning: ['amber-700', 'amber-400'],
   muted: ['gray-500', 'gray-400'],
-  success: ['green-600', 'green-400'],
-  caution: ['amber-600', 'amber-400'],
-  danger: ['red-500', 'red-400'],
-  'level-low': ['green-500', 'green-400'],
-  'level-moderate': ['amber-500', 'amber-400'],
-  'level-high': ['red-500', 'red-400'],
+  success: ['green-700', 'green-400'],
+  caution: ['amber-700', 'amber-400'],
+  danger: ['red-600', 'red-400'],
+  info: ['blue-700', 'blue-400'],
+  'level-low': ['green-700', 'green-400'],
+  'level-moderate': ['amber-700', 'amber-400'],
+  'level-high': ['red-600', 'red-400'],
+  'scale-green': ['green-800', 'green-400'],
+  'scale-yellow': ['yellow-700', 'yellow-400'],
+  'scale-orange': ['orange-700', 'orange-400'],
+  'scale-red': ['red-700', 'red-400'],
+  'scale-purple': ['purple-600', 'purple-400'],
+  'scale-maroon': ['red-800', 'red-300'],
   'signal-good': ['#22c55e', '#22c55e'],
   'signal-caution': ['#f59e0b', '#f59e0b'],
   'signal-bad': ['#ef4444', '#ef4444'],
@@ -47,13 +53,13 @@ const ROLES: Record<string, [Colour, Colour]> = {
 // for: [background, text] in light and in dark.
 const PAIRS: Record<string, { light: [Colour, Colour]; dark: [Colour, Colour] }> = {
   'badge-neutral': { light: ['gray-100', 'gray-600'], dark: ['gray-800', 'gray-400'] },
-  'badge-good': { light: ['green-50', 'green-600'], dark: ['green-900/30', 'green-400'] },
-  'badge-good-strong': { light: ['green-100', 'green-700'], dark: ['green-900/40', 'green-400'] },
-  'badge-fair': { light: ['yellow-50', 'yellow-600'], dark: ['yellow-900/30', 'yellow-400'] },
-  'badge-moderate': { light: ['orange-50', 'orange-600'], dark: ['orange-900/30', 'orange-400'] },
+  'badge-good': { light: ['green-50', 'green-700'], dark: ['green-900/30', 'green-400'] },
+  'badge-good-strong': { light: ['green-100', 'green-800'], dark: ['green-900/40', 'green-400'] },
+  'badge-fair': { light: ['yellow-50', 'yellow-700'], dark: ['yellow-900/30', 'yellow-400'] },
+  'badge-moderate': { light: ['orange-50', 'orange-700'], dark: ['orange-900/30', 'orange-400'] },
   'badge-moderate-strong': { light: ['orange-100', 'orange-700'], dark: ['orange-900/40', 'orange-400'] },
   'badge-severe': { light: ['red-100', 'red-700'], dark: ['red-900/40', 'red-400'] },
-  'badge-caution': { light: ['amber-50', 'amber-600'], dark: ['amber-900/30', 'amber-400'] },
+  'badge-caution': { light: ['amber-50', 'amber-700'], dark: ['amber-900/30', 'amber-400'] },
   'badge-info': { light: ['blue-50', 'blue-600'], dark: ['blue-900/30', 'blue-400'] },
   'tag-news-local': { light: ['gray-100', 'gray-700'], dark: ['gray-800', 'gray-300'] },
   'tag-news-transit': { light: ['blue-100', 'blue-700'], dark: ['blue-900', 'blue-300'] },
@@ -61,9 +67,9 @@ const PAIRS: Record<string, { light: [Colour, Colour]; dark: [Colour, Colour] }>
   'tag-news-culture': { light: ['amber-100', 'amber-700'], dark: ['amber-900', 'amber-300'] },
   'tag-news-crime': { light: ['red-100', 'red-700'], dark: ['red-900', 'red-300'] },
   'tag-news-weather': { light: ['cyan-100', 'cyan-700'], dark: ['cyan-900', 'cyan-300'] },
-  'tag-news-economy': { light: ['green-100', 'green-700'], dark: ['green-900', 'green-300'] },
+  'tag-news-economy': { light: ['green-100', 'green-800'], dark: ['green-900', 'green-300'] },
   'tag-news-sports': { light: ['orange-100', 'orange-700'], dark: ['orange-900', 'orange-300'] },
-  'tag-event-free': { light: ['green-100', 'green-700'], dark: ['green-900', 'green-300'] },
+  'tag-event-free': { light: ['green-100', 'green-800'], dark: ['green-900', 'green-300'] },
   'tag-council-bvv': { light: ['blue-50', 'blue-600'], dark: ['blue-900/30', 'blue-400'] },
   'tag-council-parliament': { light: ['purple-50', 'purple-600'], dark: ['purple-900/30', 'purple-400'] },
   // Line badges have no dark variant. White or gray-900 12px bold text at
@@ -79,103 +85,6 @@ const PAIRS: Record<string, { light: [Colour, Colour]; dark: [Colour, Colour] }>
   'alert-moderate': { light: ['amber-500', 'amber-950'], dark: ['amber-600', 'amber-950'] },
   'alert-minor': { light: ['yellow-400', 'yellow-900'], dark: ['yellow-500', 'yellow-900'] },
 };
-
-const SRC_DIR = dirname(fileURLToPath(import.meta.url));
-const require = createRequire(import.meta.url);
-
-async function buildCss(candidates: string[]): Promise<string> {
-  const css = readFileSync(join(SRC_DIR, 'globals.css'), 'utf8');
-  const compiler = await compile(css, {
-    base: SRC_DIR,
-    loadStylesheet: async (id, base) => {
-      const path = require.resolve(id === 'tailwindcss' ? 'tailwindcss/index.css' : id, { paths: [base] });
-      return { path, base: dirname(path), content: readFileSync(path, 'utf8') };
-    },
-  });
-  return compiler.build(candidates);
-}
-
-interface Rule {
-  selector: string;
-  decls: Map<string, string>;
-  parent?: Rule;
-}
-
-/** Every rule in the CSS, nested ones included, with its declarations in order. */
-function parseRules(css: string): Rule[] {
-  const rules: Rule[] = [];
-  const open: Rule[] = [];
-  let buf = '';
-  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
-    if (ch === '{') {
-      const rule: Rule = { selector: buf.trim(), decls: new Map<string, string>(), parent: open[open.length - 1] };
-      rules.push(rule);
-      open.push(rule);
-      buf = '';
-    } else if (ch === ';' || ch === '}') {
-      const decl = buf.trim();
-      const colon = decl.indexOf(':');
-      if (open.length > 0 && colon > 0) open[open.length - 1].decls.set(decl.slice(0, colon).trim(), decl.slice(colon + 1).trim());
-      buf = '';
-      if (ch === '}') open.pop();
-    } else {
-      buf += ch;
-    }
-  }
-  return rules;
-}
-
-/**
- * The custom properties set on <html>: the theme's and the root rules', plus
- * `.dark`'s in dark mode. A block nested in one of them (the @supports branch
- * Tailwind writes after a color-mix() fallback) applies as part of it, since
- * every browser the app supports takes that branch.
- */
-function rootVars(rules: Rule[], dark: boolean): Map<string, string> {
-  const vars = new Map<string, string>();
-  for (const rule of rules) {
-    let target: Rule | undefined = rule;
-    while (target?.selector.startsWith('@supports') && target.parent) target = target.parent;
-    const selector = target!.selector;
-    if (selector !== ':root, :host' && selector !== ':root' && !(dark && selector === '.dark')) continue;
-    for (const [name, value] of rule.decls) if (name.startsWith('--')) vars.set(name, value);
-  }
-  return vars;
-}
-
-/** Substitutes every var() until a plain value is left; an unset variable fails the test. */
-function resolve(value: string, vars: Map<string, string>): string {
-  let out = value;
-  for (let depth = 0; out.includes('var('); depth++) {
-    expect(depth, `var() chain too deep in ${value}`).toBeLessThan(10);
-    out = out.replace(/var\((--[\w-]+)\)/g, (_m, name: string) => {
-      const next = vars.get(name);
-      expect(next, `${name} is not set`).toBeDefined();
-      return next!;
-    });
-  }
-  return out.replace(/\s+/g, ' ');
-}
-
-function isInside(rule: Rule, ancestors: Rule[]): boolean {
-  for (let r: Rule | undefined = rule; r; r = r.parent) if (ancestors.includes(r)) return true;
-  return false;
-}
-
-/**
- * The value `cls` paints `property` with, in the light or dark theme. The last
- * declaration wins, so for an alpha tint it is the color-mix() a browser
- * applies, not the fallback Tailwind writes before it.
- */
-function paint(rules: Rule[], cls: string, property: string, dark: boolean): string {
-  const selector = '.' + cls.replace(/[/:]/g, '\\$&');
-  const own = rules.filter((r) => r.selector === selector);
-  expect(own.length, `${cls} was not generated`).toBeGreaterThan(0);
-  let value: string | undefined;
-  for (const rule of rules) if (isInside(rule, own) && rule.decls.has(property)) value = rule.decls.get(property);
-  expect(value, `${cls} sets no ${property}`).toBeDefined();
-  return resolve(value!, rootVars(rules, dark));
-}
 
 const PROPERTY = { text: 'color', bg: 'background-color' } as const;
 

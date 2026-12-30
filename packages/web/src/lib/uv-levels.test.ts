@@ -34,35 +34,42 @@ describe('uvIndexForToday', () => {
 });
 
 describe('getUvLevel', () => {
+  // The dot's colour and the text role in its hue (text-contrast.test.ts checks the role's contrast).
+  const LOW = { level: 'low', color: '#4ade80', text: 'text-scale-green' };
+  const MODERATE = { level: 'moderate', color: '#facc15', text: 'text-scale-yellow' };
+  const HIGH = { level: 'high', color: '#fb923c', text: 'text-scale-orange' };
+  const VERY_HIGH = { level: 'veryHigh', color: '#ef4444', text: 'text-scale-red' };
+  const EXTREME = { level: 'extreme', color: '#a855f7', text: 'text-scale-purple' };
+
   it('returns low for UV index 0-2', () => {
-    expect(getUvLevel(0)).toEqual({ level: 'low', color: '#4ade80' });
-    expect(getUvLevel(1)).toEqual({ level: 'low', color: '#4ade80' });
-    expect(getUvLevel(2)).toEqual({ level: 'low', color: '#4ade80' });
+    expect(getUvLevel(0)).toEqual(LOW);
+    expect(getUvLevel(1)).toEqual(LOW);
+    expect(getUvLevel(2)).toEqual(LOW);
   });
 
   it('returns moderate for UV index 3-5', () => {
-    expect(getUvLevel(3)).toEqual({ level: 'moderate', color: '#facc15' });
-    expect(getUvLevel(4)).toEqual({ level: 'moderate', color: '#facc15' });
-    expect(getUvLevel(5)).toEqual({ level: 'moderate', color: '#facc15' });
+    expect(getUvLevel(3)).toEqual(MODERATE);
+    expect(getUvLevel(4)).toEqual(MODERATE);
+    expect(getUvLevel(5)).toEqual(MODERATE);
   });
 
   it('returns high for UV index 6-7', () => {
-    expect(getUvLevel(6)).toEqual({ level: 'high', color: '#fb923c' });
-    expect(getUvLevel(7)).toEqual({ level: 'high', color: '#fb923c' });
+    expect(getUvLevel(6)).toEqual(HIGH);
+    expect(getUvLevel(7)).toEqual(HIGH);
   });
 
   it('returns veryHigh for UV index 8-10', () => {
-    expect(getUvLevel(8)).toEqual({ level: 'veryHigh', color: '#ef4444' });
-    expect(getUvLevel(10)).toEqual({ level: 'veryHigh', color: '#ef4444' });
+    expect(getUvLevel(8)).toEqual(VERY_HIGH);
+    expect(getUvLevel(10)).toEqual(VERY_HIGH);
   });
 
   it('returns extreme for UV index 11+', () => {
-    expect(getUvLevel(11)).toEqual({ level: 'extreme', color: '#a855f7' });
-    expect(getUvLevel(15)).toEqual({ level: 'extreme', color: '#a855f7' });
+    expect(getUvLevel(11)).toEqual(EXTREME);
+    expect(getUvLevel(15)).toEqual(EXTREME);
   });
 
   it('handles fractional values by flooring', () => {
-    expect(getUvLevel(2.9)).toEqual({ level: 'low', color: '#4ade80' });
-    expect(getUvLevel(5.5)).toEqual({ level: 'moderate', color: '#facc15' });
+    expect(getUvLevel(2.9)).toEqual(LOW);
+    expect(getUvLevel(5.5)).toEqual(MODERATE);
   });
 });

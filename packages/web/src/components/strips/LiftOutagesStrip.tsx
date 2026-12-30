@@ -77,7 +77,7 @@ export function LiftOutagesStrip({ expanded = false }: { expanded?: boolean }) {
     <>
       <div className="space-y-3 flex-1">
         {data.outages.length === 0 ? (
-          <p className="text-sm text-signal-good py-2 text-center">{t('panel.liftOutages.allWorking')}</p>
+          <p className="text-sm text-success py-2 text-center">{t('panel.liftOutages.allWorking')}</p>
         ) : (
           <>
             <section>

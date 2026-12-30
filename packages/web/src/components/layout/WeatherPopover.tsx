@@ -76,7 +76,7 @@ export function WeatherPopover() {
                   <div>{info.icon}</div>
                   <div className="text-gray-900 dark:text-gray-100 font-medium">{formatDegrees(Math.round(h.temp))}</div>
                   {h.uvIndex != null && h.uvIndex > 0 && (
-                    <div className="mt-0.5" style={{ color: getUvLevel(h.uvIndex).color }}>
+                    <div className={`mt-0.5 ${getUvLevel(h.uvIndex).text}`}>
                       {Math.round(h.uvIndex)}
                     </div>
                   )}

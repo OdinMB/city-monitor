@@ -11,12 +11,12 @@ import { Skeleton } from '../layout/Skeleton.js';
 import { TileFooter } from '../layout/TileFooter.js';
 import type { WaterLevelStation } from '../../lib/api.js';
 
-/** Each gauge state's signal colour (globals.css): the level figure's text and the state badge's fill. */
+/** Each gauge state's colours (globals.css): the level figure's text role and the state badge's signal fill. */
 const STATE_COLORS: Record<string, { text: string; fill: string }> = {
-  low: { text: 'text-signal-info', fill: 'bg-signal-info' },
-  normal: { text: 'text-signal-good', fill: 'bg-signal-good' },
-  high: { text: 'text-signal-caution', fill: 'bg-signal-caution' },
-  very_high: { text: 'text-signal-bad', fill: 'bg-signal-bad' },
+  low: { text: 'text-info', fill: 'bg-signal-info' },
+  normal: { text: 'text-success', fill: 'bg-signal-good' },
+  high: { text: 'text-caution', fill: 'bg-signal-caution' },
+  very_high: { text: 'text-danger', fill: 'bg-signal-bad' },
 };
 
 /** A gauge without a known state (no characteristic values, as on Bunthaus and Seemannshöft): plain figure, no badge. */
@@ -59,7 +59,7 @@ const StationRow = memo(function StationRow({ station, t }: { station: WaterLeve
           {withUnit(formatDecimal(station.currentLevel), 'cm')}
         </span>
         {showState && (
-          <span className={`px-1 py-0.5 rounded text-[9px] font-medium text-white leading-tight ${color.fill}`}>
+          <span className={`px-1 py-0.5 rounded text-[9px] font-medium text-gray-900 leading-tight ${color.fill}`}>
             {t(`panel.waterLevels.state.${stateKey}`)}
           </span>
         )}
