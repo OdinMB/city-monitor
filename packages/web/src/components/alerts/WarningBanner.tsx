@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WeatherAlert } from '@city-monitor/shared';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
+import { useIsDesktop } from '../../hooks/useMediaQuery.js';
 import { useNina } from '../../hooks/useNina.js';
 import { useWeather } from '../../hooks/useWeather.js';
 import { useWarningsInForce } from '../../hooks/useWarningsInForce.js';
@@ -26,6 +27,8 @@ const NO_ALERTS: WeatherAlert[] = [];
  */
 export function WarningBanner() {
   const { id: cityId, country } = useCityConfig();
+  // The same breakpoint as CommandLayout's phone layout.
+  const isDesktop = useIsDesktop();
   const { data: served, isPlaceholderData: ninaPlaceholder } = useNina(cityId);
   const { data: weather, isPlaceholderData: weatherPlaceholder } = useWeather(cityId);
   const weatherInForce = useWarningsInForce(weather?.alerts ?? NO_ALERTS);
@@ -42,20 +45,38 @@ export function WarningBanner() {
   const active = warnings.filter((w) => !dismissed.includes(w.dismissalKey));
   if (active.length === 0) return null;
 
+  // Severe and extreme warnings open with their text in view. On a phone only
+  // the first (most serious) does, so several leave room for the map on the
+  // first screen; the others keep their headline and source line.
+  const firstUrgent = active.findIndex(isUrgent);
+
   return (
     <div className="space-y-2" aria-live="polite">
-      {active.map((warning) => (
-        <WarningCard key={warning.dismissalKey} warning={warning} onDismiss={dismiss} />
+      {active.map((warning, i) => (
+        <WarningCard
+          key={warning.dismissalKey}
+          warning={warning}
+          startExpanded={isUrgent(warning) && (isDesktop || i === firstUrgent)}
+          onDismiss={dismiss}
+        />
       ))}
     </div>
   );
 }
 
-function WarningCard({ warning, onDismiss }: { warning: OfficialWarning; onDismiss: (warning: OfficialWarning) => void }) {
+function WarningCard({
+  warning,
+  startExpanded,
+  onDismiss,
+}: {
+  warning: OfficialWarning;
+  startExpanded: boolean;
+  onDismiss: (warning: OfficialWarning) => void;
+}) {
   const { t, i18n } = useTranslation();
   const { timezone } = useCityConfig();
   const urgent = isUrgent(warning);
-  const [expanded, setExpanded] = useState(urgent);
+  const [expanded, setExpanded] = useState(startExpanded);
   const { banner: style, icon } = WARNING_LEVEL_STYLES[warning.level];
   const weather = warning.source === 'dwd';
   // A weather warning goes by DWD's own level names, as in the weather tile.
