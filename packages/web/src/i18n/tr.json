@@ -112,7 +112,7 @@
       "tomorrow": "Yarın",
       "dwdForecast": "DWD Tahmini",
       "precip": "Yağış",
-      "empty": "Hava durumu verisi yok",
+      "empty": "Güncel hava durumu verisi yok",
       "code": {
         "0": "Açık",
         "1": "Az bulutlu",
@@ -181,6 +181,7 @@
     },
     "airQuality": {
       "title": "Hava Kalitesi",
+      "empty": "Hava kalitesi verisi yok",
       "aqi": "AQI",
       "trend": "24s e\u011filim",
       "level": {

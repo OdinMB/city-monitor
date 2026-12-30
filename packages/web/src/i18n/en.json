@@ -112,7 +112,7 @@
       "tomorrow": "Tmrw",
       "dwdForecast": "DWD Forecast",
       "precip": "Precip",
-      "empty": "No weather data",
+      "empty": "No current weather data",
       "code": {
         "0": "Clear sky",
         "1": "Mainly clear",
@@ -181,6 +181,7 @@
     },
     "airQuality": {
       "title": "Air Quality",
+      "empty": "No air quality data",
       "aqi": "AQI",
       "trend": "24h trend",
       "level": {

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import type { CurrentWeather, DwdUvForecast } from '@city-monitor/shared';
 import { useCityConfig } from '../../hooks/useCityConfig.js';
 import { useWeather } from '../../hooks/useWeather.js';
 import { getWeatherInfo } from '../../lib/weather-codes.js';
@@ -10,34 +11,12 @@ import { Skeleton } from './Skeleton.js';
 import { UvIndexToday } from '../UvIndexToday.js';
 import { WeatherWarningList } from '../WeatherWarnings.js';
 
-export function WeatherPopover() {
-  const { id: cityId, timezone } = useCityConfig();
-  const { data, isLoading } = useWeather(cityId);
-  const { t, i18n } = useTranslation();
-
-  if (isLoading) {
-    return <div className="p-4 w-72"><Skeleton lines={6} /></div>;
-  }
-
-  const current = data?.current;
-  const hourly = data?.hourly ?? [];
-  const daily = data?.daily ?? [];
-  const alerts = data?.alerts ?? [];
-
-  if (!current) {
-    return <div className="p-4 text-sm text-gray-400 text-center">{t('panel.weather.empty')}</div>;
-  }
-
+/** Current conditions: temperature and sky, then the details. */
+function CurrentConditions({ current, uv }: { current: CurrentWeather; uv: DwdUvForecast | undefined }) {
+  const { t } = useTranslation();
   const weatherInfo = getWeatherInfo(current.weatherCode);
-  const locale = i18n.language;
-
-  const futureHourly = upcomingHourly(hourly, new Date()).slice(0, 12);
-
   return (
-    <div className="p-4 w-[min(calc(100vw-2rem),36rem)]">
-      <WeatherWarningList alerts={alerts} className="mb-3 text-sm" />
-
-      {/* Current conditions */}
+    <>
       <div className="flex items-start gap-4 mb-4">
         <div>
           <div className="text-4xl font-light text-gray-900 dark:text-gray-100">
@@ -57,8 +36,37 @@ export function WeatherPopover() {
         <span>{t('panel.weather.humidity')} {formatPercent(current.humidity)}</span>
         <span>{t('panel.weather.wind')} {withUnit(formatDecimal(Math.round(current.windSpeed)), 'km/h')}</span>
         {current.precipitation > 0 && <span>{t('panel.weather.precip')} {withUnit(formatDecimal(current.precipitation), 'mm')}</span>}
-        <UvIndexToday forecast={data?.dwdUv} />
+        <UvIndexToday forecast={uv} />
       </div>
+    </>
+  );
+}
+
+export function WeatherPopover() {
+  const { id: cityId, timezone } = useCityConfig();
+  const { data, isLoading } = useWeather(cityId);
+  const { t, i18n } = useTranslation();
+
+  if (isLoading) {
+    return <div className="p-4 w-72"><Skeleton lines={6} /></div>;
+  }
+
+  // The API answers `current: null` when it has no stored weather
+  const current: CurrentWeather | null = data?.current ?? null;
+  const hourly = data?.hourly ?? [];
+  const daily = data?.daily ?? [];
+  const alerts = data?.alerts ?? [];
+  const locale = i18n.language;
+
+  const futureHourly = upcomingHourly(hourly, new Date()).slice(0, 12);
+
+  return (
+    <div className="p-4 w-[min(calc(100vw-2rem),36rem)]">
+      <WeatherWarningList alerts={alerts} className="mb-3 text-sm" />
+
+      {current
+        ? <CurrentConditions current={current} uv={data?.dwdUv} />
+        : <p className="mb-4 text-sm text-muted text-center">{t('panel.weather.empty')}</p>}
 
       {/* Hourly — horizontal scroll */}
       {futureHourly.length > 0 && (

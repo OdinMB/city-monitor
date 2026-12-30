@@ -185,7 +185,7 @@ export function AirQualityStrip({ expanded }: { expanded: boolean }) {
   }
   if (isError) return <StripErrorFallback domain={t('panel.airQuality.title')} onRetry={refetch} />;
 
-  if (!data) return null;
+  if (!data) return <p className="text-sm text-muted py-2 text-center">{t('panel.airQuality.empty')}</p>;
 
   const level = getAqiLevel(data.current.europeanAqi);
   const aqiValue = Math.round(data.current.europeanAqi);

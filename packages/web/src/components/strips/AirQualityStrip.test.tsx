@@ -55,6 +55,29 @@ describe('AirQualityStrip error state', () => {
   });
 });
 
+describe('AirQualityStrip without data', () => {
+  beforeEach(() => {
+    // The API answers { data: null, fetchedAt: null } when it has no air quality for the city
+    hooks.airQuality = { data: null, fetchedAt: null, isLoading: false, isError: false, refetch: vi.fn() };
+    hooks.grid = [];
+    hooks.stations = undefined;
+  });
+
+  it.each([
+    ['en', 'No air quality data'],
+    ['de', 'Keine Luftqualitätsdaten'],
+    ['tr', 'Hava kalitesi verisi yok'],
+    ['ar', 'لا تتوفر بيانات جودة الهواء'],
+  ])('says so instead of staying blank (%s)', async (lang, text) => {
+    await i18n.changeLanguage(lang);
+    for (const expanded of [false, true]) {
+      render(<AirQualityStrip expanded={expanded} />);
+      expect(screen.getByText(text)).toBeTruthy();
+      cleanup();
+    }
+  });
+});
+
 describe('AirQualityStrip station list', () => {
   const AIR_QUALITY: AirQuality = {
     current: { europeanAqi: 32, pm25: 8.1, pm10: 15.2, no2: 18.5, o3: 55.2, updatedAt: '2026-10-26T12:00:00Z' },
