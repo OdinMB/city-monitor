@@ -2,6 +2,8 @@
 
 The `roadworks` feature: construction sites and closures on the traffic map layer (sub-layer `roadworks` of `traffic`). One cron job, `ingest-construction` (`*/30 * * * *`), reads each active city's `dataSources.roadworks` and writes `ConstructionSite[]` (`shared/types.ts`) to `CK.constructionSites(cityId)` (TTL 1800 s) and to the `snapshots` table. The snapshot type is still `viz-roadworks` for every city: renaming it would need a migration and buys nothing.
 
+**When a provider is down**, a failed fetch stores nothing and the last good set stays. Data retention keeps each city's newest row however old (`keepLatest`), and `loadConstructionSites` passes it through `stillCurrent`, which drops sites whose end day has passed and clears `isFuture` once a start day has come, so an old set shrinks instead of showing finished works. Before this, retention deleted the only row after two days: Hamburg's API answered 503 from 23 Dec 2026 into January, and Hamburg's map went empty.
+
 ## Providers
 
 `dataSources.roadworks` is a `RoadworksSource`, tagged by `provider`. Each provider has one parser in `packages/server/src/lib/roadworks-parsers.ts`, tested against small recorded fixtures in `lib/roadworks-fixtures/` (recorded 2026-11-01); the job (`cron/ingest-construction.ts`) only fetches and dispatches. A new city with a new format is a new provider: add the union member, a parser with fixtures, the `switch` case, and a Sources credit (`SourcesPage.tsx` and `CONFIG_DRIVEN`/`LICENCE_CREDITS` in its test, keyed on the provider).

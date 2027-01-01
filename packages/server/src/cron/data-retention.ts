@@ -39,7 +39,7 @@ export interface SnapshotRetention {
    * after one failed run (or, if monthly, every month), and cache warming and
    * the routes' DB fallback find nothing. Leave it off for frequently fetched
    * types, whose reads mostly have no age limit and would serve a kept row
-   * however old.
+   * however old, unless the read drops what has gone out of date (roadworks).
    */
   keepLatest?: boolean;
 }
@@ -61,7 +61,9 @@ export const CAPPED_RETENTION: SnapshotRetention[] = [
   // High/medium frequency (2 days)
   { type: 'vbb-disruptions',    retentionMs: 2 * DAY_MS },
   { type: 'tomtom-traffic',     retentionMs: 2 * DAY_MS },
-  { type: 'viz-roadworks',      retentionMs: 2 * DAY_MS },
+  // keepLatest although fetched every 30 min: Hamburg's API was down for over a
+  // week in Dec 2026 and lost its only row. The read drops ended sites.
+  { type: 'viz-roadworks',      retentionMs: 2 * DAY_MS, keepLatest: true },
   { type: 'bbk-nina',           retentionMs: 2 * DAY_MS },
   { type: 'aponet',             retentionMs: 2 * DAY_MS },
   { type: 'service-berlin',     retentionMs: 2 * DAY_MS },

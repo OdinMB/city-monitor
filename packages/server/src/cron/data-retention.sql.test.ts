@@ -90,8 +90,10 @@ describe('data-retention: snapshots', () => {
   const AGE_ONLY_SQL =
     'delete from "snapshots" where ("snapshots"."type" = $1 and "snapshots"."fetched_at" < $2) returning "id"';
 
-  // Only the types whose job runs no more often than their retention period.
+  // The types whose job runs no more often than their retention period, and
+  // roadworks, whose read drops ended sites from an old row.
   const KEEP_LATEST_TYPES = [
+    'viz-roadworks',           // every 30 min, 2 days; loadConstructionSites filters by end day
     'berlin-haushalt',         // monthly, 7 days
     'mss-social-atlas',        // weekly, 7 days
     'afstat-population',       // monthly, 7 days
@@ -111,10 +113,10 @@ describe('data-retention: snapshots', () => {
   const allTypes = [...HISTORY_RETENTION, ...CAPPED_RETENTION].map((c) => c.type);
   const ageOnlyTypes = allTypes.filter((t) => !KEEP_LATEST_TYPES.includes(t));
 
-  it('opts in exactly the weekly and monthly types', () => {
+  it('opts in exactly the weekly and monthly types, and roadworks', () => {
     const optedIn = [...HISTORY_RETENTION, ...CAPPED_RETENTION].filter((c) => c.keepLatest).map((c) => c.type);
     expect(optedIn.sort()).toEqual([...KEEP_LATEST_TYPES].sort());
-    for (const fast of ['aqi-grid', 'aponet', 'vbb-disruptions', 'tomtom-traffic', 'viz-roadworks', 'bbk-nina', 'open-meteo', 'pegelonline']) {
+    for (const fast of ['aqi-grid', 'aponet', 'vbb-disruptions', 'tomtom-traffic', 'bbk-nina', 'open-meteo', 'pegelonline']) {
       expect(ageOnlyTypes).toContain(fast);
     }
   });
