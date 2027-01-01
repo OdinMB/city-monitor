@@ -100,6 +100,10 @@ describe('data-retention', () => {
     expect(ltDates.some((d) => d.getTime() === twoDaysAgo.getTime())).toBe(true);
   });
 
+  it('keeps each city\'s newest roadworks row, so an outage at the source does not empty the map', () => {
+    expect(CAPPED_RETENTION.find((c) => c.type === 'viz-roadworks')?.keepLatest).toBe(true);
+  });
+
   it('deletes stored air-quality grids older than the grid read serves (6 hours)', async () => {
     const { and } = await import('drizzle-orm');
     vi.mocked(and).mockClear();

@@ -52,6 +52,24 @@ export function activeWindow(start: string | null, end: string, now: Date): { is
   return { isFuture: start !== null && start > today };
 }
 
+/**
+ * Stored sites as they stand today: those whose end day (Berlin time) has
+ * passed are dropped, and `isFuture` is cleared once the start day has come.
+ * For reads of an older snapshot, which is served when a provider has been
+ * down for days. A site with no readable end is kept.
+ */
+export function stillCurrent(sites: ConstructionSite[], now: Date): ConstructionSite[] {
+  const today = berlinDay(now);
+  const current: ConstructionSite[] = [];
+  for (const site of sites) {
+    const end = parseGermanDay(site.validUntil);
+    if (end && end < today) continue;
+    const start = parseGermanDay(site.validFrom);
+    current.push(site.isFuture && start && start <= today ? { ...site, isFuture: false } : site);
+  }
+  return current;
+}
+
 function clip(text: string, max = MAX_DESCRIPTION): string {
   const t = text.trim();
   return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;

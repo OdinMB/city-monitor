@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   activeWindow, koelnLayerUrl, muenchenUrl, parseGermanDay, parseHamburgRoadworks, parseKoelnRoadworks,
-  parseMuenchenRoadworks, parseVizBerlin, polygonCentroid, utm32ToLonLat, MUENCHEN_CQL_FILTER,
+  parseMuenchenRoadworks, parseVizBerlin, polygonCentroid, stillCurrent, utm32ToLonLat, MUENCHEN_CQL_FILTER,
 } from './roadworks-parsers.js';
 
 /** Features recorded from each provider on 2026-11-01, trimmed to a few. */
@@ -48,6 +48,28 @@ describe('activeWindow', () => {
 
   it('treats a missing start as begun', () => {
     expect(activeWindow(null, '2026-12-31', NOW)).toEqual({ isFuture: false });
+  });
+});
+
+describe('stillCurrent', () => {
+  const site = (id: string, validFrom: string | undefined, validUntil: string | undefined, isFuture = false) => ({
+    id, subtype: 'construction' as const, street: 'S', description: '', validFrom, validUntil, isFuture,
+    geometry: { type: 'Point' as const, coordinates: [10, 53] },
+  });
+
+  it('drops sites whose end day has passed, in Berlin time', () => {
+    const sites = [site('a', '01.10.2026', '31.10.2026'), site('b', '01.10.2026', '01.11.2026'), site('c', undefined, '31.10.2026 18:00')];
+    expect(stillCurrent(sites, NOW).map((s) => s.id)).toEqual(['b']);
+  });
+
+  it('keeps sites with no readable end', () => {
+    expect(stillCurrent([site('a', '01.03.2026 06:00', undefined)], NOW)).toHaveLength(1);
+  });
+
+  it('clears isFuture once the start day has come', () => {
+    const [started, later] = stillCurrent([site('a', '01.11.2026', '30.11.2026', true), site('b', '02.11.2026', '30.11.2026', true)], NOW);
+    expect(started.isFuture).toBe(false);
+    expect(later.isFuture).toBe(true);
   });
 });
 

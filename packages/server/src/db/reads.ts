@@ -11,6 +11,7 @@ import {
 import type { SnapshotType } from './schema.js';
 import type { NinaWarning, PoliticalDistrict, WaterLevelData, BuergeramtData, BudgetSummary, ConstructionSite, TrafficIncident, EmergencyPharmacy, AedLocation, WastewaterSummary, BathingSpot, LaborMarketSummary, PopulationSummary, FeuerwehrSummary, PollenForecast, NoiseSensor, CouncilMeeting, HistoryPoint, AirQualityGridPoint, TransitAlert, FloodStatus, LiftOutageData, CitizenReportData, AirQualityStation, BikeSharingData, TrafficCountData, TrafficAccidentData, ElectricityData, RespiratoryCases, SoilMoistureData } from '@city-monitor/shared';
 import type { ElectionResults } from '@city-monitor/shared';
+import { stillCurrent } from '../lib/roadworks-parsers.js';
 import type { PoliticalVote, CrimeAtlasData } from '@city-monitor/shared';
 import {
   WeatherDataSchema, WaterLevelDataSchema, BuergeramtDataSchema, BudgetSummarySchema,
@@ -145,8 +146,13 @@ export async function loadBudget(db: Db, cityId: string): Promise<DbResult<Budge
   return loadSnapshot(db, cityId, 'berlin-haushalt', { schema: BudgetSummarySchema });
 }
 
+/**
+ * No age limit: data retention keeps each city's newest row, so a provider
+ * outage keeps the last sites on the map, less those that have ended since.
+ */
 export async function loadConstructionSites(db: Db, cityId: string): Promise<DbResult<ConstructionSite[]>> {
-  return loadSnapshot(db, cityId, 'viz-roadworks', { schema: z.array(ConstructionSiteSchema) });
+  const result = await loadSnapshot(db, cityId, 'viz-roadworks', { schema: z.array(ConstructionSiteSchema) });
+  return result && { data: stillCurrent(result.data, new Date()), fetchedAt: result.fetchedAt };
 }
 
 export async function loadTrafficIncidents(db: Db, cityId: string): Promise<DbResult<TrafficIncident[]>> {
