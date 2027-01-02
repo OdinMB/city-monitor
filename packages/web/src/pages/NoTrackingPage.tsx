@@ -27,6 +27,7 @@ interface NoTrackingText {
   typical: string;
   rows: readonly { label: string; ours: string; theirs: string }[];
   cardsTitle: string;
+  /** Shown in pairs on wide screens, so cards of similar length go next to each other. */
   cards: readonly { title: string; icon: string; body: string }[];
   /** The pointer to the privacy page: the text before the link, the link, the text after it. */
   details: readonly [string, string, string];
@@ -53,6 +54,7 @@ const TEXT: Localized<NoTrackingText> = {
     cardsTitle: "What We Don't Do",
     cards: [
       { title: 'No Ads', icon: '🚫', body: 'Not now, not ever. No display ads, sponsored content, or "recommended" links.' },
+      { title: 'No Paywalls', icon: '🔓', body: 'Everything is free. The dashboard, the API, the source code. No premium tiers.' },
       {
         title: 'No Ad Tracking',
         icon: '👤',
@@ -61,7 +63,6 @@ const TEXT: Localized<NoTrackingText> = {
           : 'No ad trackers, no pixels, no fingerprinting.',
       },
       { title: 'No Tracking Cookies', icon: '🍪', body: "No tracking or advertising cookies. Your theme and language, plus three flags for warnings you dismissed and tips you've seen, live in localStorage. Once you rearrange the tiles or change the map, one first-party cookie remembers that layout for you, and nothing else." },
-      { title: 'No Paywalls', icon: '🔓', body: 'Everything is free. The dashboard, the API, the source code. No premium tiers.' },
     ],
     details: ['For details on what is counted and what your browser stores, see our ', 'privacy policy', '.'],
     support: { title: 'How We Stay Free', body: 'Free. Open source. Without ads. Help us keep it that way.', button: 'Support Us' },
@@ -82,6 +83,7 @@ const TEXT: Localized<NoTrackingText> = {
     cardsTitle: 'Was wir nicht tun',
     cards: [
       { title: 'Keine Werbung', icon: '🚫', body: 'Nicht jetzt und auch nicht später. Keine Banner, keine gesponserten Inhalte, keine „empfohlenen“ Links.' },
+      { title: 'Keine Bezahlschranken', icon: '🔓', body: 'Alles ist kostenlos: das Dashboard, die API, der Quellcode. Keine Premium-Stufen.' },
       {
         title: 'Kein Werbetracking',
         icon: '👤',
@@ -90,7 +92,6 @@ const TEXT: Localized<NoTrackingText> = {
           : 'Keine Werbetracker, keine Zählpixel, kein Fingerprinting.',
       },
       { title: 'Keine Tracking-Cookies', icon: '🍪', body: 'Keine Tracking- oder Werbe-Cookies. Farbschema und Sprache sowie drei Merker für geschlossene Warnungen und gesehene Tipps liegen im localStorage Ihres Browsers. Sobald Sie die Kacheln umordnen oder die Karte ändern, merkt sich ein Cookie dieser Website diese Anordnung für Sie, und sonst nichts.' },
-      { title: 'Keine Bezahlschranken', icon: '🔓', body: 'Alles ist kostenlos: das Dashboard, die API, der Quellcode. Keine Premium-Stufen.' },
     ],
     details: ['Was gezählt wird und was Ihr Browser speichert, steht in unserer ', 'Datenschutzerklärung', '.'],
     support: { title: 'Wie das kostenlos bleibt', body: 'Kostenlos. Quelloffen. Ohne Werbung. Helfen Sie mit, dass es so bleibt.', button: 'Unterstützen Sie uns' },
