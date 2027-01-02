@@ -1167,7 +1167,7 @@
     "title": "ادعمنا",
     "cost": "التكلفة",
     "ads": "إعلانات",
-    "tracking": "تتبع",
+    "tracking": "تتبع إعلاني",
     "donate": "تبرّع بـ 5 دولارات",
     "cta": "للحفاظ على ذلك"
   },
@@ -1180,7 +1180,7 @@
     "weatherTiles": "\u0631\u0627\u062f\u0627\u0631 \u0627\u0644\u0623\u0645\u0637\u0627\u0631 \u00a9 RainViewer",
     "imprint": "إشعار قانوني / Impressum",
     "privacy": "الخصوصية",
-    "noTracking": "بدون تتبع",
+    "noTracking": "بدون تتبع إعلاني",
     "sources": "مصادر البيانات"
   },
   "shortcuts": {

@@ -79,12 +79,12 @@ export function seoPages(activeCities: readonly WebCityConfig[], hasImage: (file
     {
       path: '/privacy',
       title: `Privacy Policy — ${site}`,
-      description: `Privacy policy for ${site}. No tracking cookies, no user tracking, privacy-friendly analytics.`,
+      description: `Privacy policy for ${site}: what is counted, what your browser stores and which services receive data.`,
     },
     {
       path: '/no-ads-no-tracking',
-      title: `No Ads, No Tracking — ${site}`,
-      description: `${site} is free, open source, and respects your privacy. No ads, no tracking, no tracking cookies.`,
+      title: `No Ads, No Ad Tracking — ${site}`,
+      description: `${site} is free, open source, and respects your privacy. No ads, no ad tracking, no tracking cookies.`,
     },
     ...cities.map((city) => ({
       path: `/${city.id}`,

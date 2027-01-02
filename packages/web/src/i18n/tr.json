@@ -1110,7 +1110,7 @@
     "title": "Bizi Destekle",
     "cost": "Maliyet",
     "ads": "Reklam",
-    "tracking": "Takip",
+    "tracking": "Reklam takibi",
     "donate": "5 $ bağış yap",
     "cta": "böyle kalsın diye"
   },
@@ -1123,7 +1123,7 @@
     "weatherTiles": "Ya\u011f\u0131\u015f radar\u0131 \u00a9 RainViewer",
     "imprint": "Yasal Bildirim / Impressum",
     "privacy": "Gizlilik",
-    "noTracking": "Takip Yok",
+    "noTracking": "Reklam Takibi Yok",
     "sources": "Veri Kaynakları"
   },
   "shortcuts": {

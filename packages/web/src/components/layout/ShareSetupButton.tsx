@@ -6,6 +6,7 @@ import { useCommandCenter } from '../../hooks/useCommandCenter.js';
 import { pickMapState } from '../../lib/map-state.js';
 import { shareUrl } from '../../lib/setup-link.js';
 import { sharedOf, type SetupView } from '../../lib/setup-state.js';
+import { countAction } from '../../lib/visitor-stats.js';
 
 type ShareNotice = { kind: 'copied' } | { kind: 'failed'; url: string } | null;
 
@@ -32,6 +33,7 @@ export function ShareSetupButton({ view, className }: { view: SetupView; classNa
     if (isPhone && typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: t('setup.shareTitle', { city: city.name }), url });
+        countAction('View shared', { via: 'share sheet' });
         return;
       } catch (err) {
         // Closing the share sheet is no failure; anything else falls back to the clipboard.
@@ -40,6 +42,7 @@ export function ShareSetupButton({ view, className }: { view: SetupView; classNa
     }
     try {
       await navigator.clipboard.writeText(url);
+      countAction('View shared', { via: 'clipboard' });
       setNotice({ kind: 'copied' });
     } catch {
       setNotice({ kind: 'failed', url });

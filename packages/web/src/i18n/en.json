@@ -1114,7 +1114,7 @@
     "title": "Support Us",
     "cost": "Cost",
     "ads": "Ads",
-    "tracking": "Tracking",
+    "tracking": "Ad trackers",
     "donate": "Donate $5",
     "cta": "to keep it that way"
   },
@@ -1127,7 +1127,7 @@
     "weatherTiles": "Rain radar \u00a9 RainViewer",
     "imprint": "Legal Notice / Impressum",
     "privacy": "Privacy",
-    "noTracking": "No Tracking",
+    "noTracking": "No Ad Tracking",
     "sources": "Data Sources"
   },
   "shortcuts": {

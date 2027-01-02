@@ -57,12 +57,11 @@ function renderAt(el: ReactElement, path = '/berlin') {
 const hrefs = (container: HTMLElement) => [...container.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '');
 
 describe('a copy with its own site identity', () => {
-  it('links the footer to its own source code, with no donate link or analytics badge', () => {
+  it('links the footer to its own source code, with no donate link', () => {
     const footer = renderAt(<Footer />);
     expect(screen.getByRole('link', { name: 'Source Code' }).getAttribute('href')).toBe(FORK.sourceUrl);
     expect(screen.queryByRole('link', { name: 'Support Us' })).toBeNull();
-    expect(screen.queryByRole('link', { name: /Privacy-first analytics/ })).toBeNull();
-    expect(hrefs(footer).filter((href) => /ko-fi|simpleanalytics|OdinMB/.test(href))).toEqual([]);
+    expect(hrefs(footer).filter((href) => /ko-fi|OdinMB/.test(href))).toEqual([]);
   });
 
   it('keeps the support strip figures but drops its donate link', () => {
@@ -86,15 +85,14 @@ describe('a copy with its own site identity', () => {
   it('gives its own contact on the privacy page and no analytics service', async () => {
     const page = renderAt(<PrivacyPage />, '/privacy');
     expect(hrefs(page)).toContain('mailto:hello@example.org');
-    expect(page.textContent).not.toContain('Simple Analytics');
-    expect(page.textContent).not.toContain('simpleanalyticscdn.com');
+    expect(page.textContent).not.toMatch(/pirsch|statistics/i);
     await waitFor(() => expect(document.title).toBe('Privacy Policy — Example Dashboard'));
   });
 
   it('names itself on the no-tracking page, with no donate button or analytics', () => {
     const page = renderAt(<NoTrackingPage />, '/no-ads-no-tracking');
     expect(page.textContent).toContain('Example Dashboard is different.');
-    expect(page.textContent).not.toContain('Simple Analytics');
+    expect(page.textContent).not.toMatch(/pirsch|count visits/i);
     expect(screen.queryByRole('link', { name: 'Support Us' })).toBeNull();
   });
 

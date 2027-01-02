@@ -196,7 +196,7 @@ describe('TileSections', () => {
       expect(stripAfter()).toBe(sectionHeadings()[0]);
       expect(within(strip()).queryByRole('heading')).toBeNull();
       expect(within(strip()).getByRole('link', { name: 'Donate $5 to keep it that way' }).getAttribute('href')).toBe(siteIdentity.supportUrl);
-      expect(within(strip()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['0 Cost', '0 Ads', '0 Tracking']);
+      expect(within(strip()).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['0 Cost', '0 Ads', '0 Ad trackers']);
     });
 
     it('follows the first section shown, not one left out for having nothing on screen', () => {

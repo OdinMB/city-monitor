@@ -20,11 +20,12 @@ export interface SiteIdentity {
   /** Donation page, linked from the footer, the support strip and the no-tracking page. null: no donate link. */
   supportUrl: string | null;
   /**
-   * 'simple-analytics': index.html loads Simple Analytics' script, the footer
-   * carries the badge its free plan asks for, and the privacy and no-tracking
-   * pages name it. Its account is bound to the site's domain. null: none of these.
+   * Visits and a few actions are counted with Pirsch (lib/visitor-stats.ts),
+   * and the privacy and no-tracking pages say so. `code` is the site's
+   * identification code there; it is public and only allows sending. Empty:
+   * nothing is sent. null: nothing is sent, and the pages don't mention it.
    */
-  analytics: 'simple-analytics' | null;
+  analytics: { code: string } | null;
   /** The person or body responsible for the site: the imprint and the privacy page's contact. */
   operator: {
     name: string;
@@ -50,7 +51,7 @@ export const siteIdentity: SiteIdentity = {
   sourceUrl: 'https://github.com/OdinMB/city-monitor',
   licenseUrl: 'https://github.com/OdinMB/city-monitor/blob/main/LICENSE',
   supportUrl: 'https://ko-fi.com/OdinMB',
-  analytics: 'simple-analytics',
+  analytics: { code: 'nuYtrkqN5PmNyOoud1JcMffm985VSGG8' },
   operator: {
     name: 'Odin Mühlenbein',
     role: 'AI Tinkerer',

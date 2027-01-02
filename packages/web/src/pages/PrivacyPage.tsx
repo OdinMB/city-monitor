@@ -5,7 +5,7 @@ import { getAllCities } from '../config/index.js';
 import { PageShell } from '../components/layout/PageShell.js';
 import { ObfuscatedEmail } from '../components/ObfuscatedContact.js';
 import { siteIdentity } from '../site-identity.js';
-import { SIMPLE_ANALYTICS } from '../lib/simple-analytics.js';
+import { PIRSCH } from '../lib/pirsch.js';
 
 interface Service {
   name: string;
@@ -18,15 +18,15 @@ interface Service {
 
 // Every third-party host the browser contacts must be named here. The deployed
 // Content-Security-Policy (render.yaml) and index.html are checked against
-// this list in PrivacyPage.test.tsx. Simple Analytics is listed only while the
-// site loads it (`siteIdentity.analytics`).
-const ANALYTICS_SERVICES: Service[] = siteIdentity.analytics === 'simple-analytics' ? [
+// this list in PrivacyPage.test.tsx. Pirsch is listed only while the site
+// counts visits with it (`siteIdentity.analytics`).
+const ANALYTICS_SERVICES: Service[] = siteIdentity.analytics ? [
   {
-    name: SIMPLE_ANALYTICS.name,
-    url: SIMPLE_ANALYTICS.url,
-    hosts: [...SIMPLE_ANALYTICS.hosts],
-    purpose: 'Privacy-friendly analytics',
-    data: 'Your browser loads the analytics script and reports page views directly to Simple Analytics servers, which receive your IP address, as with any web request. Simple Analytics says it counts page views without cookies and without storing IP addresses or other personal data. According to Simple Analytics, it is EU-based, GDPR compliant by design, and shares no data with third parties.',
+    name: PIRSCH.name,
+    url: PIRSCH.url,
+    hosts: [PIRSCH.host],
+    purpose: 'Counting visits',
+    data: "Pirsch belongs to Emvi Software GmbH, Germany. Your browser sends it the address of the page you open, the website you came from and the actions named under Visitor Statistics. It also receives your IP address and your browser's details, as with any web request. No script is loaded from it.",
   },
 ] : [];
 
@@ -110,7 +110,7 @@ const STORED_COOKIES = [
 
 export function PrivacyPage() {
   const title = `Privacy Policy — ${siteIdentity.name}`;
-  const description = `Privacy policy for ${siteIdentity.name}. No tracking cookies, no user tracking, privacy-friendly analytics.`;
+  const description = `Privacy policy for ${siteIdentity.name}: what is counted, what your browser stores and which services receive data.`;
   return (
     <PageShell>
       <Helmet>
@@ -124,8 +124,14 @@ export function PrivacyPage() {
         <header>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Privacy Policy</h1>
           <p className="mt-2 text-gray-600 dark:text-gray-400 text-base">
-            We do not use tracking or advertising cookies, tracking pixels, advertising scripts, or
-            any other data collection that identifies you. When you visit this site, nothing is
+            We do not use tracking or advertising cookies, tracking pixels or advertising scripts.{' '}
+            {siteIdentity.analytics && (
+              <>
+                We do count visits and a few actions, with a service that can tell for one day that
+                several page views came from the same browser.{' '}
+              </>
+            )}
+            When you visit this site, nothing is
             stored on your device except your theme, language and keyboard shortcut settings, three
             small flags that remember which warnings you dismissed and which tips you have already
             seen, once you change the dashboard&apos;s tile layout or map, one first-party cookie
@@ -139,21 +145,45 @@ export function PrivacyPage() {
           <h2 className="text-xl font-bold">What We Collect</h2>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            {siteIdentity.analytics === 'simple-analytics' && (
-              <div className="p-5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
-                <h3 className="font-semibold mb-1">Website Analytics</h3>
-                <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-                  We use{' '}
-                  <a href={SIMPLE_ANALYTICS.url} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
-                    {SIMPLE_ANALYTICS.name}
-                  </a>
-                  , a privacy-friendly analytics service. According to Simple Analytics, it is
-                  EU-based and counts page views without cookies, without storing personal data, and
-                  without tracking you across sites. We see aggregate numbers — never individual visitors.
-                </p>
+            {siteIdentity.analytics && (
+              <div className="sm:col-span-2 p-5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
+                <h3 className="font-semibold mb-1">Visitor Statistics</h3>
+                <div className="space-y-3 text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
+                  <p>
+                    We use{' '}
+                    <a href={PIRSCH.url} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
+                      {PIRSCH.name}
+                    </a>
+                    , a German service, to count visits. Pirsch processes this data on our behalf under
+                    a data processing agreement. When you open a page, your browser tells Pirsch the
+                    page&apos;s address and the website you came from. As with any web request, Pirsch
+                    also receives your IP address and your browser&apos;s details. From these it
+                    calculates a visitor number, so that several pages opened on the same day count as
+                    one visitor. This is a form of fingerprinting. Pirsch states that the calculation
+                    changes every day, so that it cannot recognize you after 24 hours or on another
+                    website, that it does not store your IP address, and that its servers are in
+                    Germany. It keeps your browser&apos;s full identification for up to 30 days, apart
+                    from the visits, to tell bots from people.
+                  </p>
+                  <p>
+                    We see totals: pages, referring websites, countries, regions and cities (worked out
+                    from the IP address), languages, browsers, operating systems and device types. We
+                    also count five actions: clicking a donate link, choosing a setup, creating your own
+                    setup, sharing a view, and opening a view someone shared. For a ready-made setup we
+                    count which one it was, except Health, which is counted without its name. The
+                    statistics never contain what you type, the names you give your setups, or the
+                    layout and map settings in a shared link.
+                  </p>
+                  <p>
+                    We keep these statistics for as long as we use Pirsch. They set no cookie and store
+                    nothing on your device. If your browser sends &ldquo;Do Not Track&rdquo;, you are not
+                    counted. The legal basis is our legitimate interest in knowing whether and how the
+                    site is used (Art. 6(1)(f) GDPR).
+                  </p>
+                </div>
               </div>
             )}
-            <div className="p-5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
+            <div className="sm:col-span-2 p-5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
               <h3 className="font-semibold mb-1">Server Logs</h3>
               <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
                 Our server records basic request metadata (URL path, HTTP status, response time) for
@@ -179,8 +209,9 @@ export function PrivacyPage() {
             ))}
           </div>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            None of these values identifies you, and none is sent to any third party. Our server sees
-            only two: your language, which the dashboard includes when it asks for the daily
+            None of these values identifies you, and none is sent to any third party
+            {siteIdentity.analytics && ', except that choosing a setup is counted (see Visitor Statistics)'}.
+            Our server sees only two: your language, which the dashboard includes when it asks for the daily
             briefing, so the briefing comes back in your language; and a preview token, if you have
             one, which the dashboard sends with its requests for events. (The admin key goes only to
             the admin page&apos;s own requests, on the operator&apos;s devices.) You can clear them at any
@@ -267,8 +298,10 @@ export function PrivacyPage() {
               ))}
             </ul>
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Since we collect no personal data, there is nothing for us to provide. We do not know
-              who you are, and that is by design.
+              We do not know who you are, and that is by design. So we usually cannot tell which data,
+              if any, belongs to you.
+              {siteIdentity.analytics &&
+                ' If you do not want to be counted in the visitor statistics, switch on “Do Not Track” if your browser offers it, or write to us.'}
             </p>
             <p className="text-sm text-gray-600 dark:text-gray-400">
               For any privacy-related questions, contact us at{' '}
@@ -276,6 +309,8 @@ export function PrivacyPage() {
             </p>
           </div>
         </section>
+
+        <p className="text-xs text-muted">Last changed: January 2, 2027</p>
       </article>
     </PageShell>
   );

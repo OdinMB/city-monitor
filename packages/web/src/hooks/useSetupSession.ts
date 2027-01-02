@@ -10,6 +10,7 @@ import { defaultView, previewView, type SetupView } from '../lib/setup-state.js'
 import { setupMap } from '../lib/setup-maps.js';
 import { fitToCity } from '../lib/custom-setup.js';
 import { cityTiles, type TileId } from '../lib/tile-setups.js';
+import { countAction } from '../lib/visitor-stats.js';
 
 /**
  * Where the tile setup and the map come from and go to: on opening a city, a
@@ -54,6 +55,7 @@ export function openCity(cityId: string, features: readonly CityFeature[], searc
   const sameCity = store.cityId === cityId;
   const own = sameCity ? store.own : fitView(saved?.view ?? defaultView(), available);
   const preview = link.setup || link.map ? fitView(previewView(own, link.setup), available) : null;
+  if (preview) countAction('Shared view opened');
 
   quietly(() => {
     if (preview) store.load(city, own, preview);

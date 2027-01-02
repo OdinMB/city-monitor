@@ -211,7 +211,7 @@ What the map still can't show:
 
 ### Blocked, as expected
 
-The browser aborts every other request that is not to the run's own web server. The WMS overlays and the analytics script (`scripts.simpleanalyticscdn.com`) show up under blocked hosts, and so would CARTO's tile, font and sprite hosts if anything asked for them.
+The browser aborts every other request that is not to the run's own web server. The WMS overlays show up under blocked hosts, and so would CARTO's tile, font and sprite hosts if anything asked for them.
 
 ## Guard
 

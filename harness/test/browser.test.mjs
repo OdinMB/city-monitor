@@ -28,7 +28,7 @@ const OFF_PORT = [
   'https://basemaps.cartocdn.com/gl/positron-gl-style/sprite.json',
   'http://basemaps.cartocdn.com/gl/positron-nolabels-gl-style/style.json',
   'https://gdi.berlin.de/services/wms/wohnlagenadr2026?service=WMS&request=GetMap',
-  'https://scripts.simpleanalyticscdn.com/latest.js',
+  'https://api.pirsch.io/hit',
   PLANTED.networkUrl,
   'http://127.0.0.1:3001/api/health',
   'http://localhost:4321/',
@@ -91,7 +91,7 @@ describe('isAllowedUrl', () => {
   it('blocks every other host and port, loopback ones included', () => {
     for (const url of [
       'https://basemaps.cartocdn.com/gl/positron/style.json',
-      'https://scripts.simpleanalyticscdn.com/latest.js',
+      'https://api.pirsch.io/hit',
       'https://example.com/',
       'http://127.0.0.1:3001/api/health',
       'http://127.0.0.1:5173/',

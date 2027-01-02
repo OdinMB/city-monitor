@@ -1,24 +1,21 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Footer } from './Footer';
+import { countAction } from '../../lib/visitor-stats.js';
+
+vi.mock('../../lib/visitor-stats.js', () => ({ countAction: vi.fn() }));
 
 afterEach(() => cleanup());
 
 describe('Footer', () => {
-  // Simple Analytics finds its badge by this exact link; a changed URL reads as
-  // a missing badge and locks the analytics dashboard after a warning.
-  it('carries the Simple Analytics badge link they detect', () => {
+  it('counts a click on the donate link', () => {
     render(
       <MemoryRouter>
         <Footer />
       </MemoryRouter>,
     );
-    const link = screen.getByRole('link', { name: /^Privacy-first analytics by/ });
-    expect(link.getAttribute('href')).toBe(
-      'https://www.simpleanalytics.com/?utm_source=citymonitor.app&utm_content=badge',
-    );
-    expect(link.getAttribute('referrerpolicy')).toBe('origin');
-    expect(screen.getByRole('img', { name: 'Simple Analytics' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: 'Support Us' }));
+    expect(vi.mocked(countAction).mock.calls).toEqual([['Donate click', { place: 'footer' }]]);
   });
 });

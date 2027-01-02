@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { siteIdentity, operatorAddress, operatorEmail } from './site-identity.js';
-import { SIMPLE_ANALYTICS } from './lib/simple-analytics.js';
+import { PIRSCH } from './lib/pirsch.js';
 
 /**
  * site-identity.ts is the one place that names the site and its operator.
@@ -29,13 +29,8 @@ describe('files that do not import it match site-identity.ts', () => {
     expect(html).toContain(`<h1>${name}</h1>`);
   });
 
-  it('index.html loads the analytics script exactly when analytics is on', () => {
-    const tag = `<script async src="${SIMPLE_ANALYTICS.scriptSrc}"></script>`;
-    if (siteIdentity.analytics === 'simple-analytics') {
-      expect(html, 'index.html must load the Simple Analytics script').toContain(tag);
-    } else {
-      expect(html, 'analytics is off: remove the analytics script from index.html').not.toContain(SIMPLE_ANALYTICS.scriptSrc);
-    }
+  it('index.html loads no script from another host, as the privacy page says', () => {
+    expect(html).not.toMatch(/<script[^>]*\ssrc="(?:https?:)?\/\//);
   });
 
   it('public/manifest.json carries the site name', () => {
@@ -54,7 +49,7 @@ describe('files that do not import it match site-identity.ts', () => {
 });
 
 /** Web files that may hold the values: the identity itself, provider facts, and tests. */
-const ALLOWED = new Set(['src/site-identity.ts', 'src/lib/simple-analytics.ts', 'src/test-setup.ts']);
+const ALLOWED = new Set(['src/site-identity.ts', 'src/lib/pirsch.ts', 'src/lib/site-stats.ts', 'src/test-setup.ts']);
 
 function filesUnder(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -86,7 +81,8 @@ function identityValues(): string[] {
     ...operator.links.map((link) => withoutScheme(link.url)),
     ...(operator.photo ? [operator.photo] : []),
     ...(supportUrl ? [withoutScheme(supportUrl)] : []),
-    ...SIMPLE_ANALYTICS.hosts,
+    PIRSCH.host,
+    ...(siteIdentity.analytics ? [siteIdentity.analytics.code] : []),
   ];
   return values.filter((value) => value.length > 0);
 }
