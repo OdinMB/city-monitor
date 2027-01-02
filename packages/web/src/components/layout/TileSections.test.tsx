@@ -356,10 +356,13 @@ describe('TileSections', () => {
       const picker = (section: string) => screen.getByRole('dialog', { name: `Add a tile to ${section}` });
       const listIn = (section: string, list: string) =>
         within(within(picker(section)).getByRole('list', { name: list })).getAllByRole('button').map((b) => b.getAttribute('aria-labelledby') ? document.getElementById(b.getAttribute('aria-labelledby')!)!.textContent : b.textContent);
+      // Setup mode focuses the name field a tick after it opens; a picker opened before that would lose its focus to it
+      const nameFocused = () => waitFor(() => expect(document.activeElement).toBe(setupName()));
 
       it('lists the hidden tiles, then those of the other sections with where they are, never the support strip', async () => {
         renderSections();
         newSetup();
+        await nameFocused();
         fireEvent.click(screen.getByRole('button', { name: 'Hide Pollen Forecast' }));
         const plus = addTo('News');
         expect(plus.getAttribute('title')).toBe('Add a tile to News');
@@ -401,6 +404,7 @@ describe('TileSections', () => {
         renderSections(berlin, withSetups('m1', kiez));
         openMenu();
         fireEvent.click(inMenu('Edit Mein Kiez'));
+        await nameFocused();
         fireEvent.click(addTo('Draußen'));
         await waitFor(() => expect(picker('Draußen').contains(document.activeElement)).toBe(true));
         // One section, nothing hidden: nothing to add
