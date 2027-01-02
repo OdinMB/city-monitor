@@ -6,7 +6,7 @@
 
 `render.yaml` describes the two services and has been connected in Render since 2027-01-02. Both had been made by hand, and the blueprint took them over by name, from a file matched to Render's own export. A push that changes `render.yaml` therefore changes the services, and a dashboard change to a setting the file names is overwritten. Variables, header rules and routes that exist only in the dashboard are kept, so delete one there as well as in the file.
 
-Checked on the live site the same day: the API answers for all four cities, both domains and the `www` redirect work, a forged `X-Forwarded-For` does not get a visitor a rate-limit bucket of their own, built files are cached for a year on both addresses, and the `Content-Security-Policy` is sent and refused nothing in a browser with the map layers of all four cities on. The overlay servers of Hamburg (`geodienste.hamburg.de`) and NRW (`www.wms.nrw.de`) did not answer from where it was checked.
+Checked on the live site the same day: the API answers for all four cities, both domains and the `www` redirect work, a forged `X-Forwarded-For` does not get a visitor a rate-limit bucket of their own, built files are cached for a year on both addresses, and the `Content-Security-Policy` is sent and refused nothing in a browser with the map layers of all four cities on. The overlay servers of Hamburg (`geodienste.hamburg.de`) and NRW (`www.wms.nrw.de`) did not answer from there; the owner saw both noise maps draw on the live site.
 
 The database (`DATABASE_URL`) is outside the blueprint: no `databases:` and no `fromDatabase`, because a mismatch could create a second, empty one.
 
