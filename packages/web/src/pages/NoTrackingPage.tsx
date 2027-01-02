@@ -1,6 +1,8 @@
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { PageShell } from '../components/layout/PageShell.js';
+import { PIRSCH } from '../lib/pirsch.js';
+import { countAction } from '../lib/visitor-stats.js';
 import { siteIdentity } from '../site-identity.js';
 
 const CHECK = (
@@ -17,7 +19,7 @@ const CROSS = (
 
 const ROWS = [
   { label: 'Ads', ours: 'None', theirs: 'Display, native, and sponsored' },
-  { label: 'Tracking', ours: 'None (cookie-free analytics)', theirs: 'Analytics, cookies, third-party trackers' },
+  { label: 'Tracking', ours: siteIdentity.analytics ? 'None for ads; visits are counted without cookies' : 'None', theirs: 'Analytics, cookies, third-party trackers' },
   { label: 'Cookies', ours: 'One, for your display settings only', theirs: 'Session, analytics, and ad cookies' },
   { label: 'Funding', ours: 'Donations', theirs: 'Advertising / government budgets' },
   { label: 'Source code', ours: 'Open (AGPL-3.0)', theirs: 'Proprietary' },
@@ -26,11 +28,11 @@ const ROWS = [
 const CARDS = [
   { title: 'No Ads', icon: '🚫', body: 'Not now, not ever. No display ads, sponsored content, or "recommended" links.' },
   {
-    title: 'No Tracking',
+    title: 'No Ad Tracking',
     icon: '👤',
-    body: siteIdentity.analytics === 'simple-analytics'
-      ? "No tracking cookies, no pixels, no fingerprinting. We use Simple Analytics for privacy-friendly page views — they don't track you either."
-      : 'No tracking cookies, no pixels, no fingerprinting.',
+    body: siteIdentity.analytics
+      ? `No ad trackers and no pixels. We do count visits, with ${PIRSCH.name}, a German service: from your IP address and your browser's details it calculates a visitor number, so that several pages opened on one day count as one visitor. That is a form of fingerprinting, and we use it only for counting. ${PIRSCH.name} states that the number changes every day and cannot recognize you on other websites. If your browser sends "Do Not Track", you are not counted.`
+      : 'No ad trackers, no pixels, no fingerprinting.',
   },
   { title: 'No Tracking Cookies', icon: '🍪', body: "No tracking or advertising cookies. Your theme and language, plus three flags for warnings you dismissed and tips you've seen, live in localStorage. Once you rearrange the tiles or change the map, one first-party cookie remembers that layout for you, and nothing else." },
   { title: 'No Paywalls', icon: '🔓', body: 'Everything is free. The dashboard, the API, the source code. No premium tiers.' },
@@ -38,8 +40,8 @@ const CARDS = [
 
 export function NoTrackingPage() {
   const { name, supportUrl } = siteIdentity;
-  const title = `No Ads, No Tracking — ${name}`;
-  const description = `${name} is free, open source, and respects your privacy. No ads, no tracking, no tracking cookies.`;
+  const title = `No Ads, No Ad Tracking — ${name}`;
+  const description = `${name} is free, open source, and respects your privacy. No ads, no ad tracking, no tracking cookies.`;
   return (
     <PageShell>
       <Helmet>
@@ -52,7 +54,7 @@ export function NoTrackingPage() {
       <article className="space-y-10">
         <header>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-            No Ads. No Tracking. No Tracking Cookies.
+            No Ads. No Ad Tracking. No Tracking Cookies.
           </h1>
           <p className="mt-2 text-gray-600 dark:text-gray-400 text-base">
             Most free web services make money from your data. {name} is different.
@@ -108,7 +110,7 @@ export function NoTrackingPage() {
 
         <div className="p-5 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            For details on what data we collect (or rather don&apos;t collect), see our{' '}
+            For details on what is counted and what your browser stores, see our{' '}
             <Link to="/privacy" className="text-link hover:underline">
               privacy policy
             </Link>.
@@ -127,6 +129,7 @@ export function NoTrackingPage() {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-block px-6 py-2.5 text-sm font-semibold rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 hover:opacity-90 transition-opacity shadow-sm"
+              onClick={() => countAction('Donate click', { place: 'no-tracking page' })}
             >
               Support Us
             </a>

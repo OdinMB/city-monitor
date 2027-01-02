@@ -14,6 +14,7 @@ import {
   MAX_CUSTOM_SETUPS, PREVIEW_ID, canAddSetup, nextSetupName, shownCustom, type NamedSetup, type SetupId, type SetupView,
 } from '../../lib/setup-state.js';
 import { PRESET_GROUPS, isPreset, type PresetId, type ResolvedSection } from '../../lib/tile-setups.js';
+import { countAction, setupDetail } from '../../lib/visitor-stats.js';
 import { SourceText } from '../SourceText.js';
 import { Popover } from './Popover.js';
 import { setupMenuButtonId, type SetupMenuPlacement } from './setup-focus.js';
@@ -165,6 +166,7 @@ function MenuContent({ view, shown, shared, close }: MenuContentProps) {
   const groups = PRESET_GROUPS.map((group) => ({ ...group, presets: group.presets.filter((p) => offered.includes(p)) })).filter((g) => g.presets.length > 0);
 
   const pick = (id: SetupId) => {
+    if (id !== view.choice) countAction('Setup chosen', { setup: setupDetail(isPreset(id) ? id : null) });
     choose(id);
     close();
   };
@@ -180,6 +182,7 @@ function MenuContent({ view, shown, shared, close }: MenuContentProps) {
   };
   const create = () => {
     newSetup(shown, nextSetupName(ownView, t('setup.custom')), pickMapState(useCommandCenter.getState()));
+    countAction('Setup created');
     close();
   };
 

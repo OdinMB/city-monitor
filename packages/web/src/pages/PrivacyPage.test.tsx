@@ -8,7 +8,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { PrivacyPage } from './PrivacyPage.js';
 import { getAllCities } from '../config/index.js';
 import { siteIdentity } from '../site-identity.js';
-import { SIMPLE_ANALYTICS } from '../lib/simple-analytics.js';
+import { PIRSCH } from '../lib/pirsch.js';
 
 /**
  * The privacy page lists the third-party hosts a visitor's browser contacts
@@ -116,14 +116,13 @@ function pageText(): string {
 describe('PrivacyPage third-party hosts', () => {
   it('names every third-party host the deployed Content-Security-Policy allows', () => {
     const hosts = cspHosts();
-    expect(hosts.length).toBeGreaterThan(0);
+    expect(hosts).toContain(PIRSCH.host);
     const text = pageText();
     for (const host of hosts) expect(text, host).toContain(host);
   });
 
   it('names every third-party host the HTML shell loads from', () => {
     const hosts = htmlShellHosts();
-    if (siteIdentity.analytics === 'simple-analytics') expect(hosts).toContain(SIMPLE_ANALYTICS.hosts[0]);
     const text = pageText();
     for (const host of hosts) expect(text, host).toContain(host);
   });
