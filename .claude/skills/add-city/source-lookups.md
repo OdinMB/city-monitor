@@ -69,5 +69,5 @@ Then wire it:
 
 - Many jobs parse one provider's format (`roadworks` has a parser per `provider`: `viz-berlin`, `hamburg-ogc`, `koeln-wfs`, `muenchen-wfs`, see `.context/roadworks.md`; `budget` is `berlin-doppelhaushalt`, `appointments` is `service-berlin`, `socialAtlas` is `mss-wfs`, `hh-sozialmonitoring`, `koeln-datenkatalog` or `muenchen-indikatorenatlas`, `population` is `afstat-ewr-xlsx`, `hh-stadtteile`, `koeln-datenkatalog` or `muenchen-indikatorenatlas`, see `.context/social-atlas.md` and `.context/population.md`; a source without polygons names an outline file in `packages/server/data/`). Read the job before you point it at another city's URL. A new format is a new data source: follow `.context/new-data-sources.md`.
 - A feed needs its favicon (`FAVICON_SLUGS`, `FAVICON_SOURCES`; `.context/news.md`, "Favicons").
-- A host the browser loads from needs the CSP in `render.yaml` and `SERVICES` in `PrivacyPage.tsx`.
+- A host the browser loads from needs the CSP in `render.yaml` (`content-security-policy.test.ts` fails without it) and `SERVICES` in `PrivacyPage.tsx`.
 - Feeds or police reports for a new city mean AI text served for it: check `.context/ai-transparency.md` still describes what is served, in the same change.

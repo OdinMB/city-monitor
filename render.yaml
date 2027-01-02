@@ -1,36 +1,66 @@
-databases:
-  - name: city-monitor-db
-    plan: starter
-    region: frankfurt
-    databaseName: city_monitor
-    user: city_monitor
+# City Monitor on Render: the API as a native Node service, the web app as a
+# static site (a built frontend that needs no server of its own).
+#
+# Written to match the two services as they run (Render's own export,
+# 2027-01-02), so that they can be brought under this blueprint by name. It is
+# applied only once the owner has connected it: .context/deployment.md, "The
+# blueprint".
+#
+# Left out on purpose:
+# - the database: no `databases:` and no `fromDatabase`. A mismatch could create
+#   a second, empty database. DATABASE_URL is set in the dashboard.
+# - the value of every secret: `sync: false`, typed into the dashboard.
+# - optional settings that are not set today. Render may create a `sync: false`
+#   variable empty, and the code has a default for each.
+# - NODE_ENV: Render sets it to production at runtime on its own.
+# - the Node version: Render reads .nvmrc.
+#
+# packages/web/src/blueprint.test.ts holds this file to those rules, to the
+# variables the server reads, and to the addresses the web app loads from.
 
 services:
-  # --- API Server ---
+  # --- API server ---
   - type: web
     name: city-monitor-api
     runtime: node
     plan: starter
     region: frankfurt
-    # --include=dev: NODE_ENV=production omits devDependencies, but the build needs
-    # the pinned TypeScript and @types/*, and the start command's db:migrate needs
-    # tsx. See .context/deployment.md.
-    buildCommand: npm ci --include=dev && npm run build --workspace=shared && npm run build --workspace=packages/server
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci && npm run build --workspace=shared && npm run build --workspace=packages/server
     startCommand: npm run db:migrate --workspace=packages/server && node packages/server/dist/index.js
     healthCheckPath: /api/health
-    autoDeploy: true
+    domains:
+      - api.citymonitor.app
     envVars:
-      - key: NODE_ENV
-        value: production
       - key: PORT
         value: "3001"
       - key: ACTIVE_CITIES
         value: berlin,hamburg,koeln,muenchen
+      # The internal address of the database, which is not part of this blueprint
       - key: DATABASE_URL
-        fromDatabase:
-          name: city-monitor-db
-          property: connectionString
+        sync: false
       - key: OPENAI_API_KEY
+        sync: false
+      # Traffic incidents
+      - key: TOMTOM_API_KEY
+        sync: false
+      # Air-quality stations, the fallback for the official ones
+      - key: WAQI_API_TOKEN
+        sync: false
+      # Defibrillator locations
+      - key: OHSOME_API_KEY
+        sync: false
+      # Berlin's appointment tile
+      - key: FIRECRAWL_API_KEY
+        sync: false
+      # Berlin events. The code reads the key only, not the secret
+      - key: TICKETMASTER_CONSUMER_KEY
+        sync: false
+      - key: TICKETMASTER_CONSUMER_SECRET
+        sync: false
+      # Set in the dashboard, but no code reads it any more
+      - key: OPENWEATHERMAP_API_KEY
         sync: false
       # Hamburg transit (Geofox GTI): credentials Hochbahn issued to City Monitor; a fork requests its own
       - key: GEOFOX_USER
@@ -48,23 +78,6 @@ services:
         sync: false
       - key: HHT_FTP_PASSWORD
         sync: false
-      # Optional: another host or file than the config's ftp.infomaxnet.de/hamburg25.xml.zip
-      - key: HHT_FTP_HOST
-        sync: false
-      - key: HHT_FTP_FILE
-        sync: false
-      # Optional opt-out: false hides Hamburg Tourismus' events everywhere (on when unset)
-      - key: HHT_EVENTS
-        sync: false
-      # While HHT's events are in preview (HHT_PREVIEW_ONLY in lib/hht-gate.ts), only requests
-      # with this token (16+ characters) see them; unset, no preview is possible
-      - key: HHT_EVENTS_PREVIEW_TOKEN
-        sync: false
-      # Optional opt-out: false hides the Bundes-Klinik-Atlas hospitals (on when unset)
-      - key: KLINIK_ATLAS
-        sync: false
-      - key: SENTRY_DSN
-        sync: false
       # Owner alerts pushed to phone and desktop through ntfy.sh (.context/owner-alerts.md):
       # an unguessable topic (prefix + ~20 random letters and digits) and the account's
       # access token; without the topic nothing is pushed
@@ -76,25 +89,29 @@ services:
       - key: ADMIN_KEY
         sync: false
 
-  # --- Static Frontend ---
+  # --- Static frontend ---
   - type: web
     name: city-monitor-web
     runtime: static
-    # --include=dev: Vite, TypeScript and @types/* are devDependencies. See .context/deployment.md.
-    buildCommand: npm ci --include=dev && npm run build --workspace=packages/web
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci && npm run build --workspace=packages/web
     staticPublishPath: packages/web/dist
+    domains:
+      - www.citymonitor.app
+      - citymonitor.app
     envVars:
       # Build time: the browser calls the API on its own address, not through
       # the /api/* rewrite below. See .context/deployment.md.
       - key: VITE_API_BASE
         value: https://api.citymonitor.app/api
     headers:
+      # Only the built files, whose names change with their content. No second
+      # Cache-Control on /*: where two rules match one file, Render applied
+      # either of them. Pages get Render's own default.
       - path: /assets/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
-      - path: /*
-        name: Cache-Control
-        value: public, max-age=300
       - path: /*
         name: Content-Security-Policy
         value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.citymonitor.app https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com https://gdi.berlin.de https://geodienste.hamburg.de https://www.wms.nrw.de https://geoportal.stadt-koeln.de; font-src 'self'; connect-src 'self' https://api.citymonitor.app https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com https://gdi.berlin.de https://geodienste.hamburg.de https://www.wms.nrw.de https://geoportal.stadt-koeln.de https://api.pirsch.io; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
@@ -103,7 +120,7 @@ services:
       # /api); can go once those are gone. See .context/deployment.md.
       - type: rewrite
         source: /api/*
-        destination: https://city-monitor-api.onrender.com/api/*
+        destination: https://api.citymonitor.app/api/*
       - type: rewrite
         source: /*
         destination: /index.html

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render, within } from '@testing-library/react';
@@ -9,6 +9,8 @@ import { PrivacyPage } from './PrivacyPage.js';
 import { getAllCities } from '../config/index.js';
 import { siteIdentity } from '../site-identity.js';
 import { PIRSCH } from '../lib/pirsch.js';
+import { contentSecurityPolicy } from '../test-fixtures/render-blueprint.js';
+import { sourceFiles } from '../test-fixtures/source-files.js';
 
 /**
  * The privacy page lists the third-party hosts a visitor's browser contacts
@@ -21,14 +23,6 @@ import { PIRSCH } from '../lib/pirsch.js';
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return sourceFiles(path);
-    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
-  });
-}
 
 /** The value of `const <name> = '…'` in the same file. */
 function constantIn(src: string, name: string): string | undefined {
@@ -89,10 +83,7 @@ function thirdPartyHostsIn(text: string): string[] {
 }
 
 function cspHosts(): string[] {
-  const blueprint = read('../../../../render.yaml');
-  const csp = blueprint.match(/name: Content-Security-Policy\s+value: "([^"]+)"/)?.[1];
-  if (!csp) throw new Error('Content-Security-Policy header not found in render.yaml');
-  return thirdPartyHostsIn(csp);
+  return thirdPartyHostsIn(Object.values(contentSecurityPolicy()).flat().join(' '));
 }
 
 function htmlShellHosts(): string[] {

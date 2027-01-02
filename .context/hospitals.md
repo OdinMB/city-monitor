@@ -55,7 +55,7 @@ The job stores every source's records unmerged; the route merges at request time
 
 ## The Klinik-Atlas opt-out
 
-- On by default. `KLINIK_ATLAS=false` on the Render API service (declared in `render.yaml` with `sync: false` and no value) hides it: the job skips the export and the route drops stored Atlas records, effective on the restart that a dashboard change causes. The pattern is described once in [deployment.md](deployment.md#source-opt-outs).
+- On by default. `KLINIK_ATLAS=false` on the Render API service (added in the dashboard when needed; not in `render.yaml`) hides it: the job skips the export and the route drops stored Atlas records, effective on the restart that a dashboard change causes. The pattern is described once in [deployment.md](deployment.md#source-opt-outs).
 - After switching it on, trigger or wait for `ingest-hospitals` (Monday 05:45; every start runs a job whose data is stale) and check its log line per city ("N hospitals, M in emergency care (klinik-atlas)").
 - The switch stays even though the owner now uses the Atlas: set it to `false` the same day the G-BA or IQTIG objects.
 

@@ -24,13 +24,14 @@ Create them in this order — the API server needs the database connection strin
 
 ## Option A: Blueprint (Automated)
 
-The repo includes a `render.yaml` blueprint that creates all three services automatically.
+The repo includes a `render.yaml` blueprint for the API and the static site. The database is not in it, so create that first ([Step 1](#step-1--create-the-postgresql-database)) and copy its Internal Database URL.
 
 **On a fork, first edit `render.yaml` in your repo.** It points the site at citymonitor.app's API, which refuses other sites' origins, so without these changes your dashboard loads no data:
 
 - Static site `envVars`: set `VITE_API_BASE` to your API's address plus `/api`, e.g. `https://<your-api-service>.onrender.com/api` or `https://api.<your-domain>/api`.
 - Static site CSP header: replace `https://api.citymonitor.app` in `connect-src` and `img-src` with your API's origin.
 - API service `envVars`: add `ALLOWED_ORIGINS` with every origin your site is served on, comma-separated, e.g. `https://<your-site>.onrender.com,https://<your-domain>` (unset, it allows only citymonitor.app's origins).
+- Both `domains:` lists: delete them, or put your own domains in.
 - The `/api/*` rewrite's destination: your API's address. With `VITE_API_BASE` set the site no longer uses it, so you can also delete it.
 
 Also put your own name, operator and links in `packages/web/src/site-identity.ts` (README, "Running your own copy"), or your copy ships the original operator's imprint, donate link and analytics.
@@ -38,20 +39,19 @@ Also put your own name, operator and links in `packages/web/src/site-identity.ts
 1. Go to **[Render Dashboard](https://dashboard.render.com)** → **Blueprints** → **New Blueprint Instance**
 2. Connect your GitHub repo (`OdinMB/city-monitor` or your fork)
 3. Pick the branch: **`main`**
-4. Render reads `render.yaml` and shows the three services. Review them.
+4. Render reads `render.yaml` and shows the two services. Review them.
 5. Fill in the prompted environment variables:
+   - `DATABASE_URL` — paste the Internal Database URL of the database you created
    - `OPENAI_API_KEY` — paste your key, or leave blank (the news tile then stays empty and there is no briefing)
    - `GEOFOX_USER`, `GEOFOX_PASSWORD` — the Geofox GTI credentials Hochbahn issued to you, or leave blank (Hamburg's transit tile then has no data). A fork requests its own; never reuse another operator's
    - `DB_API_CLIENT_ID`, `DB_API_KEY` — a DB API Marketplace application's client id and API key, subscribed to FaSta's free plan, or leave blank (no DB station lifts; [lift-outages.md](lift-outages.md#switching-db-stations-on))
-   - `HHT_FTP_USER`, `HHT_FTP_PASSWORD` — the FTPS login Hamburg Tourismus issued to you under its contract, or leave blank (no Hamburg events). A fork needs its own contract and login; `HHT_FTP_HOST` and `HHT_FTP_FILE` stay blank unless HHT moves the export
-   - `HHT_EVENTS_PREVIEW_TOKEN` — leave blank: HHT approved the integration, so the preview gate is open; it matters only while `HHT_PREVIEW_ONLY` is true ([events-safety.md](events-safety.md#the-preview-gate))
-   - `HHT_EVENTS` — optional opt-out: leave blank, or set `false` to hide Hamburg Tourismus' events at once
-   - `KLINIK_ATLAS` — optional opt-out: leave blank to show the Bundes-Klinik-Atlas hospitals, or set `false` to hide them (the owner sets it until the G-BA agrees to reuse; [hospitals.md](hospitals.md#the-klinik-atlas-opt-out))
-   - `SENTRY_DSN` — leave blank: `render.yaml` declares it, but no code reads it
+   - `HHT_FTP_USER`, `HHT_FTP_PASSWORD` — the FTPS login Hamburg Tourismus issued to you under its contract, or leave blank (no Hamburg events). A fork needs its own contract and login
+   - `TOMTOM_API_KEY`, `WAQI_API_TOKEN`, `OHSOME_API_KEY`, `FIRECRAWL_API_KEY`, `TICKETMASTER_CONSUMER_KEY` — optional keys of single data sources, or leave blank ([deployment.md](deployment.md#environment-variables))
+   - `TICKETMASTER_CONSUMER_SECRET`, `OPENWEATHERMAP_API_KEY` — leave blank: no code reads them
    - `NTFY_TOPIC`, `NTFY_TOKEN` — optional: your ntfy.sh topic (long and random) and access token, to get your alerts on your phone and desktop, or leave blank ([owner-alerts.md](owner-alerts.md#setting-it-up))
    - `ADMIN_KEY` — optional: 32+ random characters to open `/admin`, or leave blank (no admin page)
 6. Click **Apply**
-7. Wait for the database to spin up first (~2 min), then the API and static site will build
+7. Wait for the API and the static site to build
 
 After the blueprint deploys, skip to [Post-Deploy Verification](#post-deploy-verification). If you need more control or the blueprint doesn't suit you, use Option B.
 
@@ -90,7 +90,7 @@ After the blueprint deploys, skip to [Post-Deploy Verification](#post-deploy-ver
 | **Branch** | `main` |
 | **Root Directory** | *(leave blank)* |
 | **Runtime** | Node |
-| **Build Command** | `npm ci --include=dev && npm run build --workspace=shared && npm run build --workspace=packages/server` |
+| **Build Command** | `npm ci && npm run build --workspace=shared && npm run build --workspace=packages/server` |
 | **Start Command** | `npm run db:migrate --workspace=packages/server && node packages/server/dist/index.js` |
 | **Plan** | Starter ($7/month) |
 
@@ -100,7 +100,6 @@ After the blueprint deploys, skip to [Post-Deploy Verification](#post-deploy-ver
 
 | Key | Value | Notes |
 |-----|-------|-------|
-| `NODE_ENV` | `production` | Required |
 | `PORT` | `3001` | Required |
 | `ACTIVE_CITIES` | `berlin,hamburg,koeln,muenchen` | Required. Must name every city the web build activates |
 | `DATABASE_URL` | *(paste the Internal Database URL from Step 1)* | Required. Or use "Connect a Database" button to auto-inject |
@@ -136,7 +135,7 @@ The other optional keys (TomTom traffic, WAQI air quality, Ticketmaster events) 
 | **Name** | `city-monitor-web` |
 | **Branch** | `main` |
 | **Root Directory** | *(leave blank)* |
-| **Build Command** | `npm ci --include=dev && npm run build --workspace=packages/web` |
+| **Build Command** | `npm ci && npm run build --workspace=packages/web` |
 | **Publish Directory** | `packages/web/dist` |
 
 4. Add an **Environment Variable**, read at build time:
@@ -158,7 +157,9 @@ The other optional keys (TomTom traffic, WAQI air quality, Ticketmaster events) 
 | Path | Header Name | Value |
 |------|-------------|-------|
 | `/assets/*` | `Cache-Control` | `public, max-age=31536000, immutable` |
-| `/*` | `Cache-Control` | `public, max-age=300` |
+| `/*` | `Content-Security-Policy` | the value in `render.yaml`, with `https://api.citymonitor.app` replaced by your API's origin |
+
+   Set `Cache-Control` on `/assets/*` only: with a second rule on `/*`, Render applied either of the two to a built file.
 
 7. Click **Create Static Site**
 8. Wait for the build (~2–3 min)
